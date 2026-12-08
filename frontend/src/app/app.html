@@ -1,0 +1,55 @@
+@if (auth.isAuthenticated()) {
+  <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+  <div class="app-shell">
+    <header class="mobile-bar">
+      <a routerLink="/programacion" class="wordmark">EducaSync</a>
+      <div class="mobile-actions">
+        <button
+          type="button"
+          class="btn btn-sm"
+          [attr.aria-expanded]="menuOpen()"
+          aria-controls="nav-principal"
+          (click)="toggleMenu()"
+        >
+          {{ menuOpen() ? 'Cerrar menú' : 'Menú' }}
+        </button>
+      </div>
+    </header>
+
+    <aside class="sidebar" [class.open]="menuOpen()" id="nav-principal" aria-label="Navegacion principal">
+      <div class="sidebar-brand">
+        <a routerLink="/programacion" class="wordmark" (click)="closeMenu()">EducaSync</a>
+      </div>
+
+      <nav class="nav-list">
+        @for (item of navItems; track item.path) {
+          <a
+            [routerLink]="item.path"
+            routerLinkActive="active"
+            class="nav-link"
+            (click)="closeMenu()"
+          >
+            {{ item.label }}
+          </a>
+        }
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <strong>{{ auth.user()?.username }}</strong>
+          <span>{{ auth.user()?.rol }}</span>
+        </div>
+        <button type="button" class="btn btn-sm" style="width: 100%;" (click)="logout()">
+          Cerrar sesión
+        </button>
+      </div>
+    </aside>
+
+    <main id="contenido-principal" class="main-content" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+} @else {
+  <router-outlet />
+}

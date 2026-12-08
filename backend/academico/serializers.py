@@ -1,0 +1,337 @@
+from decimal import Decimal
+
+from rest_framework import serializers
+
+from .models import (
+    ActividadAprendizaje,
+    ActividadProyecto,
+    ActividadProyectoResultado,
+    Ambiente,
+    Competencia,
+    CompetenciaResultado,
+    Departamento,
+    DisponibilidadAmbiente,
+    DisponibilidadDocente,
+    Docente,
+    DocenteResultado,
+    EstadoNovedad,
+    EstadoSesion,
+    Ficha,
+    Municipio,
+    NovedadProgramacion,
+    Programa,
+    ProgramaCompetencia,
+    ProgramacionSesion,
+    ProyectoFormativo,
+    RestriccionDocente,
+    ResultadoAprendizaje,
+    RolUsuario,
+    SesionDocente,
+    SesionResultado,
+    TipoNovedad,
+)
+from .permissions import obtener_rol
+from .services import guardar_sesion
+
+
+class ProgramaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Programa
+        fields = "__all__"
+
+
+class CompetenciaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Competencia
+        fields = "__all__"
+
+
+class ResultadoAprendizajeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ResultadoAprendizaje
+        fields = "__all__"
+
+
+class ProgramaCompetenciaSerializer(serializers.ModelSerializer):
+    programa_nombre = serializers.CharField(source="programa.nombre", read_only=True)
+    competencia_nombre = serializers.CharField(source="competencia.nombre", read_only=True)
+
+    class Meta:
+        model = ProgramaCompetencia
+        fields = "__all__"
+
+
+class CompetenciaResultadoSerializer(serializers.ModelSerializer):
+    competencia_nombre = serializers.CharField(source="competencia.nombre", read_only=True)
+    resultado_nombre = serializers.CharField(source="resultado.nombre", read_only=True)
+
+    class Meta:
+        model = CompetenciaResultado
+        fields = "__all__"
+
+
+class ProyectoFormativoSerializer(serializers.ModelSerializer):
+    programa_nombre = serializers.CharField(source="programa.nombre", read_only=True)
+
+    class Meta:
+        model = ProyectoFormativo
+        fields = "__all__"
+
+
+class ActividadProyectoSerializer(serializers.ModelSerializer):
+    proyecto_nombre = serializers.CharField(source="proyecto.nombre", read_only=True)
+
+    class Meta:
+        model = ActividadProyecto
+        fields = "__all__"
+
+
+class ActividadProyectoResultadoSerializer(serializers.ModelSerializer):
+    actividad_nombre = serializers.CharField(source="actividad_proyecto.nombre", read_only=True)
+    resultado_nombre = serializers.CharField(source="resultado.nombre", read_only=True)
+
+    class Meta:
+        model = ActividadProyectoResultado
+        fields = "__all__"
+
+
+class ActividadAprendizajeSerializer(serializers.ModelSerializer):
+    resultado_nombre = serializers.CharField(source="resultado.nombre", read_only=True)
+
+    class Meta:
+        model = ActividadAprendizaje
+        fields = "__all__"
+
+
+class DepartamentoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Departamento
+        fields = "__all__"
+
+
+class MunicipioSerializer(serializers.ModelSerializer):
+    departamento_nombre = serializers.CharField(source="departamento.nombre", read_only=True)
+
+    class Meta:
+        model = Municipio
+        fields = "__all__"
+
+
+class AmbienteSerializer(serializers.ModelSerializer):
+    municipio_nombre = serializers.CharField(source="municipio.nombre", read_only=True)
+
+    class Meta:
+        model = Ambiente
+        fields = "__all__"
+
+
+class DocenteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Docente
+        fields = "__all__"
+
+
+class DocenteResultadoSerializer(serializers.ModelSerializer):
+    docente_nombre = serializers.CharField(source="docente.__str__", read_only=True)
+    resultado_nombre = serializers.CharField(source="resultado.nombre", read_only=True)
+
+    class Meta:
+        model = DocenteResultado
+        fields = "__all__"
+
+
+class FichaSerializer(serializers.ModelSerializer):
+    programa_nombre = serializers.CharField(source="programa.nombre", read_only=True)
+
+    class Meta:
+        model = Ficha
+        fields = "__all__"
+
+    def validate(self, attrs):
+        inicio = attrs.get("fecha_inicio", getattr(self.instance, "fecha_inicio", None))
+        fin = attrs.get("fecha_fin", getattr(self.instance, "fecha_fin", None))
+        if inicio and fin and fin < inicio:
+            raise serializers.ValidationError(
+                {"fecha_fin": "La fecha de fin debe ser mayor o igual a la fecha de inicio."}
+            )
+        return attrs
+
+
+class DisponibilidadDocenteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DisponibilidadDocente
+        fields = "__all__"
+
+    def validate(self, attrs):
+        inicio = attrs.get("hora_inicio", getattr(self.instance, "hora_inicio", None))
+        fin = attrs.get("hora_fin", getattr(self.instance, "hora_fin", None))
+        if inicio and fin and fin <= inicio:
+            raise serializers.ValidationError(
+                {"hora_fin": "La hora de fin debe ser mayor a la hora de inicio."}
+            )
+        return attrs
+
+
+class DisponibilidadAmbienteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DisponibilidadAmbiente
+        fields = "__all__"
+
+    def validate(self, attrs):
+        inicio = attrs.get("hora_inicio", getattr(self.instance, "hora_inicio", None))
+        fin = attrs.get("hora_fin", getattr(self.instance, "hora_fin", None))
+        if inicio and fin and fin <= inicio:
+            raise serializers.ValidationError(
+                {"hora_fin": "La hora de fin debe ser mayor a la hora de inicio."}
+            )
+        return attrs
+
+
+class RestriccionDocenteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RestriccionDocente
+        fields = "__all__"
+
+    def validate(self, attrs):
+        f_ini = attrs.get("fecha_inicio", getattr(self.instance, "fecha_inicio", None))
+        f_fin = attrs.get("fecha_fin", getattr(self.instance, "fecha_fin", None))
+        h_ini = attrs.get("hora_inicio", getattr(self.instance, "hora_inicio", None))
+        h_fin = attrs.get("hora_fin", getattr(self.instance, "hora_fin", None))
+        if f_ini and f_fin and f_fin < f_ini:
+            raise serializers.ValidationError(
+                {"fecha_fin": "La fecha de fin no puede ser anterior a la fecha de inicio."}
+            )
+        if bool(h_ini) != bool(h_fin):
+            raise serializers.ValidationError(
+                {"hora_fin": "Debe indicar hora_inicio y hora_fin juntas o dejar ambas vacias."}
+            )
+        if h_ini and h_fin and h_fin <= h_ini:
+            raise serializers.ValidationError(
+                {"hora_fin": "La hora de fin debe ser mayor a la hora de inicio."}
+            )
+        return attrs
+
+
+class SesionDocenteInputSerializer(serializers.Serializer):
+    docente = serializers.PrimaryKeyRelatedField(queryset=Docente.objects.all())
+    docente_nombre = serializers.CharField(source="docente.__str__", read_only=True)
+    horas_asignadas = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0.25")
+    )
+
+
+class SesionResultadoInputSerializer(serializers.Serializer):
+    resultado = serializers.PrimaryKeyRelatedField(queryset=ResultadoAprendizaje.objects.all())
+    resultado_nombre = serializers.CharField(source="resultado.nombre", read_only=True)
+    horas_asignadas = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0.25")
+    )
+
+
+class ProgramacionSesionSerializer(serializers.ModelSerializer):
+    docentes = SesionDocenteInputSerializer(source="docentes_asignados", many=True)
+    resultados = SesionResultadoInputSerializer(source="resultados_asignados", many=True)
+    duracion_horas = serializers.DecimalField(max_digits=5, decimal_places=2, read_only=True)
+    ficha_numero = serializers.CharField(source="ficha.numero_ficha", read_only=True)
+    ambiente_nombre = serializers.CharField(source="ambiente.nombre", read_only=True)
+
+    class Meta:
+        model = ProgramacionSesion
+        fields = [
+            "id",
+            "ficha",
+            "ficha_numero",
+            "ambiente",
+            "ambiente_nombre",
+            "fecha",
+            "dia_semana",
+            "jornada",
+            "hora_inicio",
+            "hora_fin",
+            "duracion_horas",
+            "estado",
+            "observaciones",
+            "docentes",
+            "resultados",
+            "creado_por",
+            "creado_en",
+            "actualizado_en",
+        ]
+        read_only_fields = ["dia_semana", "creado_por", "creado_en", "actualizado_en"]
+
+    def create(self, validated_data):
+        docentes_data = validated_data.pop("docentes_asignados")
+        resultados_data = validated_data.pop("resultados_asignados")
+        request = self.context.get("request")
+        usuario = request.user if request and request.user.is_authenticated else None
+        return guardar_sesion(
+            validated_data=validated_data,
+            docentes_data=docentes_data,
+            resultados_data=resultados_data,
+            usuario=usuario,
+        )
+
+    def update(self, instance, validated_data):
+        docentes_data = validated_data.pop("docentes_asignados", None)
+        resultados_data = validated_data.pop("resultados_asignados", None)
+        if docentes_data is None:
+            docentes_data = [
+                {"docente": sd.docente, "horas_asignadas": sd.horas_asignadas}
+                for sd in instance.docentes_asignados.select_related("docente")
+            ]
+        if resultados_data is None:
+            resultados_data = [
+                {"resultado": sr.resultado, "horas_asignadas": sr.horas_asignadas}
+                for sr in instance.resultados_asignados.select_related("resultado")
+            ]
+        merged = {
+            "ficha": validated_data.get("ficha", instance.ficha),
+            "ambiente": validated_data.get("ambiente", instance.ambiente),
+            "fecha": validated_data.get("fecha", instance.fecha),
+            "jornada": validated_data.get("jornada", instance.jornada),
+            "hora_inicio": validated_data.get("hora_inicio", instance.hora_inicio),
+            "hora_fin": validated_data.get("hora_fin", instance.hora_fin),
+            "estado": validated_data.get("estado", instance.estado),
+            "observaciones": validated_data.get("observaciones", instance.observaciones),
+        }
+        return guardar_sesion(
+            validated_data=merged,
+            docentes_data=docentes_data,
+            resultados_data=resultados_data,
+            instance=instance,
+        )
+
+
+class NovedadProgramacionSerializer(serializers.ModelSerializer):
+    usuario_nombre = serializers.CharField(source="usuario.username", read_only=True)
+    aplicar_cancelacion = serializers.BooleanField(write_only=True, required=False, default=False)
+
+    class Meta:
+        model = NovedadProgramacion
+        fields = [
+            "id",
+            "sesion",
+            "tipo_novedad",
+            "fecha",
+            "descripcion",
+            "estado",
+            "usuario",
+            "usuario_nombre",
+            "aplicar_cancelacion",
+        ]
+        read_only_fields = ["fecha", "usuario"]
+
+    def create(self, validated_data):
+        aplicar_cancelacion = validated_data.pop("aplicar_cancelacion", False)
+        request = self.context["request"]
+        rol = obtener_rol(request.user)
+        if rol == RolUsuario.DOCENTE:
+            validated_data["estado"] = EstadoNovedad.REGISTRADA
+            aplicar_cancelacion = False
+        novedad = NovedadProgramacion.objects.create(**validated_data, usuario=request.user)
+        if aplicar_cancelacion and novedad.tipo_novedad == TipoNovedad.CANCELACION:
+            novedad.sesion.estado = EstadoSesion.CANCELADA
+            novedad.sesion.save(update_fields=["estado", "actualizado_en"])
+            novedad.estado = EstadoNovedad.APLICADA
+            novedad.save(update_fields=["estado"])
+        return novedad

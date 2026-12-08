@@ -1,0 +1,122 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import { of } from 'rxjs';
+import { App } from './app';
+import { routes } from './app.routes';
+import { ApiService } from './core/api.service';
+import { AuthService } from './core/auth.service';
+import { CargaDocenteComponent } from './pages/carga-docente.component';
+import { CatalogoComponent } from './pages/catalogo.component';
+import { DocentesComponent } from './pages/docentes.component';
+import { LoginComponent } from './pages/login.component';
+import { NovedadesComponent } from './pages/novedades.component';
+import { ProgramacionComponent } from './pages/programacion.component';
+
+describe('EducaSync Frontend', () => {
+  const mockApi = {
+    list: vi.fn(() => of([])),
+    create: vi.fn(() => of({})),
+    update: vi.fn(() => of({})),
+    remove: vi.fn(() => of(void 0)),
+    validarSesion: vi.fn(() => of({ valido: true, duracion_horas: '3.00' })),
+    guardarSesion: vi.fn(() => of({})),
+    cargaMensual: vi.fn(() => of([])),
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    await TestBed.configureTestingModule({
+      imports: [
+        App,
+        LoginComponent,
+        ProgramacionComponent,
+        CargaDocenteComponent,
+        CatalogoComponent,
+        DocentesComponent,
+        NovedadesComponent,
+      ],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ApiService, useValue: mockApi },
+      ],
+    }).compileComponents();
+  });
+
+  it('crea la aplicacion con las 5 rutas de navegacion reales', () => {
+    const fixture = TestBed.createComponent(App);
+    expect(fixture.componentInstance).toBeTruthy();
+    expect(fixture.componentInstance.navItems.length).toBe(5);
+  });
+
+  it('distingue estado vacio filtrado en ProgramacionComponent y expone estado al editar', () => {
+    const auth = TestBed.inject(AuthService);
+    auth.user.set({ user_id: 1, username: 'admin', rol: 'ADMIN' });
+
+    const fixture = TestBed.createComponent(ProgramacionComponent);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(comp.hayFiltrosActivos()).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('Aún no hay sesiones programadas');
+
+    comp.filtroFicha = '1';
+    comp.cargarSesiones();
+    fixture.detectChanges();
+    expect(comp.filtrosAplicados()).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Limpiar filtros');
+
+    comp.abrirModal({
+      id: 9,
+      ficha: 1,
+      ambiente: 1,
+      fecha: '2026-10-05',
+      dia_semana: 1,
+      jornada: 'MANANA',
+      hora_inicio: '08:00:00',
+      hora_fin: '11:00:00',
+      duracion_horas: '3.00',
+      estado: 'REPROGRAMADA',
+      observaciones: '',
+      docentes: [{ docente: 1, horas_asignadas: '3.00' }],
+      resultados: [{ resultado: 1, horas_asignadas: '3.00' }],
+    });
+    fixture.detectChanges();
+    expect(comp.modalAbierto()).toBe(true);
+    expect(fixture.nativeElement.querySelector('#s-estado')).toBeTruthy();
+
+    comp.onEscape();
+    expect(comp.modalAbierto()).toBe(false);
+  });
+
+  it('expone aria-selected en las pestanas de CatalogoComponent y DocentesComponent', () => {
+    const cat = TestBed.createComponent(CatalogoComponent);
+    cat.detectChanges();
+    const catTabs = cat.nativeElement.querySelectorAll('[role="tab"]');
+    expect(catTabs.length).toBe(5);
+    expect(catTabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(catTabs[1].getAttribute('aria-selected')).toBe('false');
+
+    const doc = TestBed.createComponent(DocentesComponent);
+    doc.detectChanges();
+    const docTabs = doc.nativeElement.querySelectorAll('[role="tab"]');
+    expect(docTabs.length).toBe(4);
+    expect(docTabs[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('renderiza estados vacios en CargaDocenteComponent y NovedadesComponent', () => {
+    const carga = TestBed.createComponent(CargaDocenteComponent);
+    carga.detectChanges();
+    expect(carga.nativeElement.textContent).toContain('No hay docentes registrados');
+    expect(carga.nativeElement.textContent).toContain('Registrar docentes');
+
+    const nov = TestBed.createComponent(NovedadesComponent);
+    nov.detectChanges();
+    expect(nov.nativeElement.textContent).toContain('Aún no se han registrado novedades');
+  });
+});
