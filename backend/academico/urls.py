@@ -24,6 +24,7 @@ from .views import (
     ProyectoFormativoViewSet,
     RestriccionDocenteViewSet,
     ResultadoAprendizajeViewSet,
+    UsuarioViewSet,
 )
 
 router = DefaultRouter()
@@ -47,6 +48,7 @@ router.register("disponibilidades-ambiente", DisponibilidadAmbienteViewSet)
 router.register("restricciones-docente", RestriccionDocenteViewSet)
 router.register("sesiones", ProgramacionSesionViewSet)
 router.register("novedades", NovedadProgramacionViewSet)
+router.register("usuarios", UsuarioViewSet, basename="usuario")
 
 urlpatterns = [
     path("auth/login/", LoginView.as_view(), name="api-login"),

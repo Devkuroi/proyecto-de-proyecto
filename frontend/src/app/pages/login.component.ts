@@ -36,14 +36,37 @@ import { AuthService } from '../core/auth.service';
 
           <div class="field" style="margin-top: 0.9rem;">
             <label for="password">Contraseña</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              required
-              [(ngModel)]="password"
-            />
+            <div class="password-wrap">
+              <input
+                id="password"
+                name="password"
+                [type]="showPassword() ? 'text' : 'password'"
+                autocomplete="current-password"
+                required
+                [(ngModel)]="password"
+              />
+              <button
+                type="button"
+                class="password-toggle"
+                (click)="showPassword.set(!showPassword())"
+                [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                [attr.aria-pressed]="showPassword()"
+              >
+                @if (showPassword()) {
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                } @else {
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 10.5c2.2 3.2 5.3 4.8 9 4.8s6.8-1.6 9-4.8" />
+                    <path d="M6.5 14l-1.2 2.5" />
+                    <path d="M12 15.3v2.7" />
+                    <path d="M17.5 14l1.2 2.5" />
+                  </svg>
+                }
+              </button>
+            </div>
           </div>
 
           <div class="actions-row" style="margin-top: 1.25rem;">
@@ -77,6 +100,42 @@ import { AuthService } from '../core/auth.service';
       font-weight: 700;
       color: var(--ink);
     }
+    .password-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .password-wrap input {
+      padding-right: 3rem;
+    }
+    .password-toggle {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 44px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      background: transparent;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    .password-toggle:hover {
+      background: var(--surface-alt);
+      color: var(--ink);
+    }
+    .password-toggle:focus-visible {
+      outline: none;
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--bg);
+    }
   `,
 })
 export class LoginComponent {
@@ -85,6 +144,7 @@ export class LoginComponent {
 
   username = '';
   password = '';
+  readonly showPassword = signal(false);
   readonly loading = signal(false);
   readonly error = signal('');
 
@@ -97,8 +157,18 @@ export class LoginComponent {
     this.error.set('');
     this.auth.login(this.username.trim(), this.password).subscribe({
       next: () => {
-        this.loading.set(false);
-        this.router.navigate(['/programacion']);
+        this.router
+          .navigate(['/programacion'])
+          .then((navigated) => {
+            this.loading.set(false);
+            if (!navigated) {
+              this.error.set('La sesión se inició, pero no se pudo abrir la pantalla principal.');
+            }
+          })
+          .catch(() => {
+            this.loading.set(false);
+            this.error.set('La sesión se inició, pero ocurrió un error al redirigir.');
+          });
       },
       error: (err) => {
         this.loading.set(false);

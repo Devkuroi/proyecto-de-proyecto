@@ -12,6 +12,13 @@ def obtener_rol(user) -> str:
     return perfil.rol if perfil else RolUsuario.DOCENTE
 
 
+class SoloAdmin(BasePermission):
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        return obtener_rol(request.user) == RolUsuario.ADMIN
+
+
 class LecturaAutenticadaEscrituraPorRol(BasePermission):
     roles_escritura = {RolUsuario.ADMIN}
 

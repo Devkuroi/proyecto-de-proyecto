@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
 
@@ -15,13 +15,19 @@ export class App {
 
   readonly menuOpen = signal(false);
 
-  readonly navItems = [
+  private readonly baseNavItems = [
     { path: '/programacion', label: 'Programación y cruces' },
     { path: '/carga-docente', label: 'Carga docente' },
     { path: '/catalogo', label: 'Catálogo curricular' },
     { path: '/docentes', label: 'Docentes y disponibilidad' },
     { path: '/novedades', label: 'Novedades' },
   ];
+
+  readonly navItems = computed(() =>
+    this.auth.isAdmin()
+      ? [...this.baseNavItems, { path: '/usuarios', label: 'Usuarios' }]
+      : this.baseNavItems
+  );
 
   @HostListener('document:keydown.escape')
   onEscape(): void {

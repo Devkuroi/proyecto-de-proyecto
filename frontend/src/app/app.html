@@ -23,7 +23,7 @@
       </div>
 
       <nav class="nav-list">
-        @for (item of navItems; track item.path) {
+        @for (item of navItems(); track item.path) {
           <a
             [routerLink]="item.path"
             routerLinkActive="active"

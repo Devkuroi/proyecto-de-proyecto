@@ -1,11 +1,12 @@
 from datetime import date
 
+from django.contrib.auth import authenticate
+from django.contrib.auth.models import User
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
-from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -32,7 +33,12 @@ from .models import (
     ResultadoAprendizaje,
     RolUsuario,
 )
-from .permissions import LecturaAutenticadaEscrituraPorRol, PermisoDisponibilidadDocente, obtener_rol
+from .permissions import (
+    LecturaAutenticadaEscrituraPorRol,
+    PermisoDisponibilidadDocente,
+    SoloAdmin,
+    obtener_rol,
+)
 from .serializers import (
     ActividadAprendizajeSerializer,
     ActividadProyectoResultadoSerializer,
@@ -54,6 +60,7 @@ from .serializers import (
     ProyectoFormativoSerializer,
     RestriccionDocenteSerializer,
     ResultadoAprendizajeSerializer,
+    UsuarioSerializer,
 )
 from .services import calcular_carga_mensual, validar_sesion
 
@@ -67,11 +74,32 @@ ROLES_PROGRAMACION = {
 }
 
 
-class LoginView(ObtainAuthToken):
+class LoginView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
     def post(self, request, *args, **kwargs):
-        serializer = self.serializer_class(data=request.data, context={"request": request})
-        serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data["user"]
+        username = (request.data.get("username") or "").strip()
+        password = request.data.get("password") or ""
+        if not username or not password:
+            return Response(
+                {"detail": "Debes ingresar usuario y contraseña."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = authenticate(request=request, username=username, password=password)
+        if user is None:
+            existente = User.objects.filter(username=username).first()
+            if existente and not existente.is_active and existente.check_password(password):
+                return Response(
+                    {"detail": "La cuenta de usuario está inactiva. Contacta al administrador."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            return Response(
+                {"detail": "Usuario o contraseña incorrectos."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         token, _ = Token.objects.get_or_create(user=user)
         return Response(
             {
@@ -401,3 +429,14 @@ class NovedadProgramacionViewSet(viewsets.ModelViewSet):
         if obtener_rol(self.request.user) not in ROLES_PROGRAMACION:
             raise PermissionDenied("Solo coordinacion o jefatura puede aprobar o actualizar novedades.")
         serializer.save()
+
+
+class UsuarioViewSet(viewsets.ModelViewSet):
+    queryset = User.objects.select_related("perfil").order_by("username")
+    serializer_class = UsuarioSerializer
+    permission_classes = [SoloAdmin]
+
+    def perform_destroy(self, instance):
+        if instance.id == self.request.user.id:
+            raise ValidationError({"detail": "No puedes eliminar tu propia cuenta."})
+        instance.delete()

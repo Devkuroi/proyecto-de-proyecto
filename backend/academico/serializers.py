@@ -1,6 +1,8 @@
 from decimal import Decimal
 
+from django.contrib.auth.models import User
 from rest_framework import serializers
+from rest_framework.authtoken.models import Token
 
 from .models import (
     ActividadAprendizaje,
@@ -19,6 +21,7 @@ from .models import (
     Ficha,
     Municipio,
     NovedadProgramacion,
+    PerfilUsuario,
     Programa,
     ProgramaCompetencia,
     ProgramacionSesion,
@@ -335,3 +338,72 @@ class NovedadProgramacionSerializer(serializers.ModelSerializer):
             novedad.estado = EstadoNovedad.APLICADA
             novedad.save(update_fields=["estado"])
         return novedad
+
+
+class UsuarioSerializer(serializers.ModelSerializer):
+    rol = serializers.ChoiceField(choices=RolUsuario.choices, required=False)
+    password = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, min_length=6
+    )
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "rol",
+            "is_active",
+            "is_superuser",
+            "password",
+        ]
+        read_only_fields = ["id", "is_superuser"]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["rol"] = obtener_rol(instance)
+        return data
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get("password"):
+            raise serializers.ValidationError(
+                {"password": "Debes definir una contraseña de al menos 6 caracteres."}
+            )
+        request = self.context.get("request")
+        if self.instance is not None and request and request.user.id == self.instance.id:
+            if attrs.get("is_active") is False:
+                raise serializers.ValidationError(
+                    {"is_active": "No puedes desactivar tu propia cuenta."}
+                )
+            if "rol" in attrs and attrs["rol"] != RolUsuario.ADMIN:
+                raise serializers.ValidationError(
+                    {"rol": "No puedes cambiar tu propio rol de administrador."}
+                )
+        return attrs
+
+    def create(self, validated_data):
+        rol = validated_data.pop("rol", RolUsuario.DOCENTE)
+        password = validated_data.pop("password")
+        user = User.objects.create_user(password=password, **validated_data)
+        perfil, _ = PerfilUsuario.objects.update_or_create(usuario=user, defaults={"rol": rol})
+        user.perfil = perfil
+        return user
+
+    def update(self, instance, validated_data):
+        rol = validated_data.pop("rol", None)
+        password = validated_data.pop("password", "")
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        if password:
+            instance.set_password(password)
+        instance.save()
+        if rol is not None:
+            perfil, _ = PerfilUsuario.objects.update_or_create(
+                usuario=instance, defaults={"rol": rol}
+            )
+            instance.perfil = perfil
+        if not instance.is_active:
+            Token.objects.filter(user=instance).delete()
+        return instance

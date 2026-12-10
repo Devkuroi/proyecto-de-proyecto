@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -7,17 +7,18 @@ import { of } from 'rxjs';
 import { App } from './app';
 import { routes } from './app.routes';
 import { ApiService } from './core/api.service';
-import { AuthService } from './core/auth.service';
+import { API_BASE, AuthService } from './core/auth.service';
 import { CargaDocenteComponent } from './pages/carga-docente.component';
 import { CatalogoComponent } from './pages/catalogo.component';
 import { DocentesComponent } from './pages/docentes.component';
 import { LoginComponent } from './pages/login.component';
 import { NovedadesComponent } from './pages/novedades.component';
 import { ProgramacionComponent } from './pages/programacion.component';
+import { UsuariosComponent } from './pages/usuarios.component';
 
 describe('EducaSync Frontend', () => {
   const mockApi = {
-    list: vi.fn(() => of([])),
+    list: vi.fn(() => of([] as unknown[])),
     create: vi.fn(() => of({})),
     update: vi.fn(() => of({})),
     remove: vi.fn(() => of(void 0)),
@@ -38,6 +39,7 @@ describe('EducaSync Frontend', () => {
         CatalogoComponent,
         DocentesComponent,
         NovedadesComponent,
+        UsuariosComponent,
       ],
       providers: [
         provideRouter(routes),
@@ -48,10 +50,14 @@ describe('EducaSync Frontend', () => {
     }).compileComponents();
   });
 
-  it('crea la aplicacion con las 5 rutas de navegacion reales', () => {
+  it('crea la aplicacion con las 5 rutas base y agrega Usuarios para ADMIN', () => {
     const fixture = TestBed.createComponent(App);
     expect(fixture.componentInstance).toBeTruthy();
-    expect(fixture.componentInstance.navItems.length).toBe(5);
+    expect(fixture.componentInstance.navItems().length).toBe(5);
+    const auth = TestBed.inject(AuthService);
+    auth.user.set({ user_id: 1, username: 'admin', rol: 'ADMIN' });
+    expect(fixture.componentInstance.navItems().length).toBe(6);
+    expect(fixture.componentInstance.navItems().some((i) => i.path === '/usuarios')).toBe(true);
   });
 
   it('distingue estado vacio filtrado en ProgramacionComponent y expone estado al editar', () => {
@@ -118,5 +124,99 @@ describe('EducaSync Frontend', () => {
     const nov = TestBed.createComponent(NovedadesComponent);
     nov.detectChanges();
     expect(nov.nativeElement.textContent).toContain('Aún no se han registrado novedades');
+  });
+
+  it('alterna visibilidad de contraseña con ojo cerrado y abierto en LoginComponent', () => {
+    const fixture = TestBed.createComponent(LoginComponent);
+    fixture.detectChanges();
+
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('#password');
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.password-toggle');
+
+    expect(input.type).toBe('password');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('Mostrar contraseña');
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(input.type).toBe('text');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe('Ocultar contraseña');
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(input.type).toBe('password');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('actualiza isAuthenticated reactivamente al iniciar sesión después de estado inicial vacío', () => {
+    const auth = TestBed.inject(AuthService);
+    const httpMock = TestBed.inject(HttpTestingController);
+
+    // Evaluar isAuthenticated cuando no hay token ni usuario (caso que antes quedaba cacheado en false)
+    expect(auth.isAuthenticated()).toBe(false);
+
+    let received = false;
+    auth.login('admin', 'secret').subscribe(() => {
+      received = true;
+    });
+
+    const req = httpMock.expectOne(`${API_BASE}/auth/login/`);
+    expect(req.request.method).toBe('POST');
+    req.flush({ token: 'tok-123', user_id: 1, username: 'admin', rol: 'ADMIN' });
+
+    expect(received).toBe(true);
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.isAdmin()).toBe(true);
+    httpMock.verify();
+  });
+
+  it('renderiza la sección de gestión de usuarios y permite editar un usuario', async () => {
+    const usuarioEjemplo = {
+      id: 7,
+      username: 'coord1',
+      first_name: 'Laura',
+      last_name: 'Mendez',
+      email: 'laura@educasync.edu.co',
+      rol: 'COORDINADOR' as const,
+      is_active: true,
+      is_superuser: false,
+    };
+    mockApi.list.mockReturnValueOnce(of([usuarioEjemplo]));
+
+    const fixture = TestBed.createComponent(UsuariosComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('Gestión de usuarios');
+    const editarBtn = Array.from(
+      fixture.nativeElement.querySelectorAll('tbody button') as NodeListOf<HTMLButtonElement>
+    ).find((b) => b.textContent?.trim() === 'Editar');
+    expect(editarBtn).toBeTruthy();
+
+    editarBtn!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const usernameInput: HTMLInputElement = fixture.nativeElement.querySelector('#u-username');
+    const firstInput: HTMLInputElement = fixture.nativeElement.querySelector('#u-first');
+    const rolSelect: HTMLSelectElement = fixture.nativeElement.querySelector('#u-rol');
+    expect(fixture.nativeElement.textContent).toContain('Editar usuario');
+    expect(usernameInput.value).toBe('coord1');
+    expect(firstInput.value).toBe('Laura');
+    expect(rolSelect.value).toBe('COORDINADOR');
+
+    fixture.componentInstance.firstName.set('Laura Sofia');
+    fixture.componentInstance.guardar();
+    expect(mockApi.update).toHaveBeenCalledWith(
+      'usuarios',
+      7,
+      expect.objectContaining({
+        username: 'coord1',
+        first_name: 'Laura Sofia',
+        rol: 'COORDINADOR',
+      })
+    );
   });
 });

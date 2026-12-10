@@ -20,6 +20,9 @@ export function extractErrorMessage(err: unknown): string {
     }
     return `Error HTTP ${err.status}`;
   }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
   return 'Ocurrió un error inesperado al procesar la solicitud.';
 }
 

@@ -321,3 +321,85 @@ class EducaSyncAPITests(APITestCase):
         self.assertEqual(cancel.status_code, status.HTTP_201_CREATED)
         sesion_after = self.client.get(f"/api/sesiones/{s1.data['id']}/")
         self.assertEqual(sesion_after.data["estado"], EstadoSesion.CANCELADA)
+
+    def test_login_superusuario_ignora_token_invalido_y_reporta_errores(self):
+        super_user = User.objects.create_superuser(
+            username="root_admin", email="root@educasync.edu.co", password="Password123!"
+        )
+        self.client.force_authenticate(user=None)
+
+        # Even with a stale invalid Authorization header, login must succeed
+        res = self.client.post(
+            "/api/auth/login/",
+            {"username": super_user.username, "password": "Password123!"},
+            format="json",
+            HTTP_AUTHORIZATION="Token token-invalido-viejo",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["rol"], RolUsuario.ADMIN)
+        self.assertTrue(res.data["token"])
+
+        # Wrong password returns clear Spanish error
+        bad = self.client.post(
+            "/api/auth/login/",
+            {"username": super_user.username, "password": "wrong"},
+            format="json",
+        )
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("incorrectos", bad.data["detail"])
+
+        # Inactive user returns clear Spanish error
+        super_user.is_active = False
+        super_user.save(update_fields=["is_active"])
+        inactive = self.client.post(
+            "/api/auth/login/",
+            {"username": super_user.username, "password": "Password123!"},
+            format="json",
+        )
+        self.assertEqual(inactive.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("inactiva", inactive.data["detail"])
+
+    def test_gestion_usuarios_solo_admin(self):
+        # Non-admin cannot access /api/usuarios/
+        self.client.force_authenticate(user=self.docente_user)
+        forbidden = self.client.get("/api/usuarios/")
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin can create, update, deactivate and delete users
+        self.client.force_authenticate(user=self.admin)
+        created = self.client.post(
+            "/api/usuarios/",
+            {
+                "username": "coord_nuevo",
+                "first_name": "Laura",
+                "last_name": "Mendez",
+                "email": "laura@educasync.edu.co",
+                "rol": RolUsuario.COORDINADOR,
+                "password": "ClaveSegura1",
+                "is_active": True,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(created.data["rol"], RolUsuario.COORDINADOR)
+        uid = created.data["id"]
+
+        updated = self.client.patch(
+            f"/api/usuarios/{uid}/",
+            {"rol": RolUsuario.PROGRAMADOR, "is_active": False},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        self.assertEqual(updated.data["rol"], RolUsuario.PROGRAMADOR)
+        self.assertFalse(updated.data["is_active"])
+
+        # Admin cannot deactivate or delete themselves
+        self_deact = self.client.patch(
+            f"/api/usuarios/{self.admin.id}/", {"is_active": False}, format="json"
+        )
+        self.assertEqual(self_deact.status_code, status.HTTP_400_BAD_REQUEST)
+        self_del = self.client.delete(f"/api/usuarios/{self.admin.id}/")
+        self.assertEqual(self_del.status_code, status.HTTP_400_BAD_REQUEST)
+
+        deleted = self.client.delete(f"/api/usuarios/{uid}/")
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
