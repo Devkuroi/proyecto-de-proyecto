@@ -1,6 +1,21 @@
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
-from .models import RolUsuario
+from .models import PerfilUsuario, RolUsuario
+
+ROLES_CURRICULAR = frozenset(
+    {RolUsuario.ADMIN, RolUsuario.COORDINADOR, RolUsuario.JEFE_DEPARTAMENTO}
+)
+ROLES_DOCENTES = frozenset(
+    {RolUsuario.ADMIN, RolUsuario.JEFE_DEPARTAMENTO, RolUsuario.DECANATURA}
+)
+ROLES_PROGRAMACION = frozenset(
+    {
+        RolUsuario.ADMIN,
+        RolUsuario.COORDINADOR,
+        RolUsuario.JEFE_DEPARTAMENTO,
+        RolUsuario.PROGRAMADOR,
+    }
+)
 
 
 def obtener_rol(user) -> str:
@@ -8,8 +23,10 @@ def obtener_rol(user) -> str:
         return ""
     if user.is_superuser:
         return RolUsuario.ADMIN
-    perfil = getattr(user, "perfil", None)
-    return perfil.rol if perfil else RolUsuario.DOCENTE
+    try:
+        return user.perfil.rol
+    except PerfilUsuario.DoesNotExist:
+        return RolUsuario.DOCENTE
 
 
 class SoloAdmin(BasePermission):

@@ -1,4 +1,11 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  WritableSignal,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { ApiService, extractErrorMessage } from '../core/api.service';
@@ -26,6 +33,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
   selector: 'app-catalogo',
   standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="module-header">
       <h1>Catálogo curricular, ambientes y fichas</h1>
@@ -67,8 +75,8 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
     } @else {
       <div role="tabpanel" [id]="'panel-' + tab()" [attr.aria-labelledby]="'tab-' + tab()">
         @if (tab() === 'programas') {
-          <div [class.split-workspace]="auth.canManageSchedule()">
-            @if (auth.canManageSchedule()) {
+          <div [class.split-workspace]="auth.canManageCatalog()">
+            @if (auth.canManageCatalog()) {
               <section class="panel">
                 <h2>Registrar programa</h2>
                 <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearPrograma()">
@@ -89,7 +97,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                     <input id="p-hor" name="pHor" type="number" min="1" required [(ngModel)]="formPrograma.duracion_horas" />
                   </div>
                   <div class="actions-row" style="margin-top: 0;">
-                    <button type="submit" class="btn btn-primary">Guardar programa</button>
+                    <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar programa</button>
                   </div>
                 </form>
               </section>
@@ -108,7 +116,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                         <th>Nivel</th>
                         <th>Duración</th>
                         <th>Estado</th>
-                        @if (auth.canManageSchedule()) { <th>Acción</th> }
+                        @if (auth.canManageCatalog()) { <th>Acción</th> }
                       </tr>
                     </thead>
                     <tbody>
@@ -123,9 +131,9 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                               {{ p.estado }}
                             </span>
                           </td>
-                          @if (auth.canManageSchedule()) {
+                          @if (auth.canManageCatalog()) {
                             <td>
-                              <button type="button" class="btn btn-sm" (click)="alternarEstadoPrograma(p)">
+                              <button type="button" class="btn btn-sm" [disabled]="guardando()" (click)="alternarEstadoPrograma(p)">
                                 {{ p.estado === 'ACTIVO' ? 'Inactivar' : 'Activar' }}
                               </button>
                             </td>
@@ -141,7 +149,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
         }
 
         @if (tab() === 'curriculo') {
-          @if (auth.canManageSchedule()) {
+          @if (auth.canManageCatalog()) {
             <section class="panel">
               <h2>Crear competencia, resultado y asociaciones curriculares</h2>
               <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearCompetencia()">
@@ -154,7 +162,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                   <input id="c-nom" name="cNom" required [(ngModel)]="formComp.nombre" />
                 </div>
                 <div class="actions-row" style="margin-top: 0; align-self: end;">
-                  <button type="submit" class="btn btn-primary">Crear competencia</button>
+                  <button type="submit" class="btn btn-primary" [disabled]="guardando()">Crear competencia</button>
                 </div>
               </form>
 
@@ -168,7 +176,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                   <input id="r-nom" name="rNom" required [(ngModel)]="formRes.nombre" />
                 </div>
                 <div class="actions-row" style="margin-top: 0; align-self: end;">
-                  <button type="submit" class="btn btn-primary">Crear resultado</button>
+                  <button type="submit" class="btn btn-primary" [disabled]="guardando()">Crear resultado</button>
                 </div>
               </form>
 
@@ -200,7 +208,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                   <input id="pc-hor" name="pcHor" type="number" min="1" required [(ngModel)]="formProgComp.horas" />
                 </div>
                 <div class="actions-row" style="margin-top: 0; align-self: end;">
-                  <button type="submit" class="btn btn-primary">Asociar a programa</button>
+                  <button type="submit" class="btn btn-primary" [disabled]="guardando()">Asociar a programa</button>
                 </div>
               </form>
 
@@ -224,7 +232,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                   </select>
                 </div>
                 <div class="actions-row" style="margin-top: 0; align-self: end;">
-                  <button type="submit" class="btn btn-primary">Asociar resultado</button>
+                  <button type="submit" class="btn btn-primary" [disabled]="guardando()">Asociar resultado</button>
                 </div>
               </form>
             </section>
@@ -307,8 +315,8 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
         }
 
         @if (tab() === 'proyectos') {
-          <div [class.split-workspace]="auth.canManageSchedule()">
-            @if (auth.canManageSchedule()) {
+          <div [class.split-workspace]="auth.canManageCatalog()">
+            @if (auth.canManageCatalog()) {
               <section class="panel">
                 <h2>Planeación pedagógica</h2>
                 <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearProyecto()">
@@ -330,7 +338,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                     <input id="pf-nom" name="pfNom" required [(ngModel)]="formProyecto.nombre" />
                   </div>
                   <div class="actions-row" style="margin-top: 0;">
-                    <button type="submit" class="btn btn-primary">Guardar proyecto</button>
+                    <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar proyecto</button>
                   </div>
                 </form>
 
@@ -355,7 +363,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                     <input id="ap-nom" name="apNom" required [(ngModel)]="formActProy.nombre" />
                   </div>
                   <div class="actions-row" style="margin-top: 0;">
-                    <button type="submit" class="btn btn-primary">Guardar actividad de proyecto</button>
+                    <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar actividad de proyecto</button>
                   </div>
                 </form>
 
@@ -385,7 +393,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                     <input id="apr-hor" name="aprHor" type="number" step="0.25" min="0.25" required [(ngModel)]="formActProyRes.horas_planeadas" />
                   </div>
                   <div class="actions-row" style="margin-top: 0;">
-                    <button type="submit" class="btn btn-primary">Vincular resultado</button>
+                    <button type="submit" class="btn btn-primary" [disabled]="guardando()">Vincular resultado</button>
                   </div>
                 </form>
 
@@ -410,7 +418,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                     <input id="aa-hor" name="aaHor" type="number" step="0.25" min="0.25" required [(ngModel)]="formActApr.horas_estimadas" />
                   </div>
                   <div class="actions-row" style="margin-top: 0;">
-                    <button type="submit" class="btn btn-primary">Guardar actividad de aprendizaje</button>
+                    <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar actividad de aprendizaje</button>
                   </div>
                 </form>
               </section>
@@ -430,7 +438,11 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                           <td class="tabular">{{ pf.codigo }}</td>
                           <td>{{ pf.nombre }}</td>
                           <td>{{ pf.programa_nombre || pf.programa }}</td>
-                          <td><span class="status-tag status-ok">{{ pf.estado }}</span></td>
+                           <td>
+                             <span class="status-tag" [class]="pf.estado === 'ACTIVO' ? 'status-ok' : 'status-warn'">
+                               {{ pf.estado }}
+                             </span>
+                           </td>
                         </tr>
                       }
                     </tbody>
@@ -478,7 +490,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
         }
 
         @if (tab() === 'ambientes') {
-          @if (auth.canManageSchedule()) {
+          @if (auth.canManageCatalog()) {
             <section class="panel">
               <h2>Ubicación geográfica y ambientes de formación</h2>
 
@@ -492,7 +504,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                   <input id="dep-nom" name="depNom" required [(ngModel)]="formDepto.nombre" />
                 </div>
                 <div class="actions-row" style="margin-top: 0; align-self: end;">
-                  <button type="submit" class="btn btn-primary">Guardar departamento</button>
+                  <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar departamento</button>
                 </div>
               </form>
 
@@ -515,7 +527,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                   <input id="mun-nom" name="munNom" required [(ngModel)]="formMun.nombre" />
                 </div>
                 <div class="actions-row" style="margin-top: 0; align-self: end;">
-                  <button type="submit" class="btn btn-primary">Guardar municipio</button>
+                  <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar municipio</button>
                 </div>
               </form>
 
@@ -552,7 +564,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                   <input id="a-cap" name="aCap" type="number" min="1" required [(ngModel)]="formAmbiente.capacidad_aprendices" />
                 </div>
                 <div class="actions-row" style="margin-top: 0; align-self: end;">
-                  <button type="submit" class="btn btn-primary">Guardar ambiente</button>
+                  <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar ambiente</button>
                 </div>
               </form>
             </section>
@@ -573,7 +585,11 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                         <td>{{ a.municipio_nombre || a.municipio }}</td>
                         <td>{{ a.tipo }}</td>
                         <td class="tabular">{{ a.capacidad_aprendices }}</td>
-                        <td><span class="status-tag status-ok">{{ a.estado }}</span></td>
+                        <td>
+                          <span class="status-tag" [class]="a.estado === 'ACTIVO' ? 'status-ok' : 'status-warn'">
+                            {{ a.estado }}
+                          </span>
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -584,8 +600,8 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
         }
 
         @if (tab() === 'fichas') {
-          <div [class.split-workspace]="auth.canManageSchedule()">
-            @if (auth.canManageSchedule()) {
+          <div [class.split-workspace]="auth.canManageCatalog()">
+            @if (auth.canManageCatalog()) {
               <section class="panel">
                 <h2>Crear ficha de formación</h2>
                 <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearFicha()">
@@ -623,7 +639,7 @@ type TabCatalogo = 'programas' | 'curriculo' | 'proyectos' | 'ambientes' | 'fich
                     <input id="fi-fin" name="fiFin" type="date" required [(ngModel)]="formFicha.fecha_fin" />
                   </div>
                   <div class="actions-row" style="margin-top: 0;">
-                    <button type="submit" class="btn btn-primary">Guardar ficha</button>
+                    <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar ficha</button>
                   </div>
                 </form>
               </section>
@@ -678,6 +694,7 @@ export class CatalogoComponent implements OnInit {
 
   readonly tab = signal<TabCatalogo>('programas');
   readonly loading = signal(true);
+  readonly guardando = signal(false);
   readonly loadError = signal('');
   readonly feedbackOk = signal('');
   readonly feedbackError = signal('');
@@ -771,22 +788,42 @@ export class CatalogoComponent implements OnInit {
     });
   }
 
-  private enviar<T>(recurso: string, payload: unknown, mensajeOk: string, onReset: () => void): void {
+  private recargarRecurso<T>(recurso: string, destino: WritableSignal<T[]>): void {
+    this.api.list<T>(recurso).subscribe({
+      next: (lista) => destino.set(lista),
+      error: (err) => this.feedbackError.set(extractErrorMessage(err)),
+    });
+  }
+
+  private enviar<T>(
+    recurso: string,
+    destino: WritableSignal<T[]>,
+    payload: unknown,
+    mensajeOk: string,
+    onReset: () => void
+  ): void {
+    if (this.guardando()) return;
     this.feedbackOk.set('');
     this.feedbackError.set('');
+    this.guardando.set(true);
     this.api.create<T>(recurso, payload).subscribe({
       next: () => {
+        this.guardando.set(false);
         onReset();
         this.feedbackOk.set(mensajeOk);
-        this.cargarTodo();
+        this.recargarRecurso(recurso, destino);
       },
-      error: (err) => this.feedbackError.set(extractErrorMessage(err)),
+      error: (err) => {
+        this.guardando.set(false);
+        this.feedbackError.set(extractErrorMessage(err));
+      },
     });
   }
 
   crearPrograma(): void {
     this.enviar<Programa>(
       'programas',
+      this.programas,
       this.formPrograma,
       'Programa registrado correctamente.',
       () => (this.formPrograma = { codigo: '', nombre: '', nivel_formacion: 'Tecnólogo', duracion_horas: 2200 })
@@ -794,21 +831,28 @@ export class CatalogoComponent implements OnInit {
   }
 
   alternarEstadoPrograma(p: Programa): void {
+    if (this.guardando()) return;
     this.feedbackOk.set('');
     this.feedbackError.set('');
     const estado = p.estado === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO';
+    this.guardando.set(true);
     this.api.update<Programa>('programas', p.id, { estado }).subscribe({
       next: () => {
+        this.guardando.set(false);
         this.feedbackOk.set(`Estado del programa ${p.codigo} actualizado a ${estado}.`);
-        this.cargarTodo();
+        this.recargarRecurso('programas', this.programas);
       },
-      error: (err) => this.feedbackError.set(extractErrorMessage(err)),
+      error: (err) => {
+        this.guardando.set(false);
+        this.feedbackError.set(extractErrorMessage(err));
+      },
     });
   }
 
   crearCompetencia(): void {
     this.enviar<Competencia>(
       'competencias',
+      this.competencias,
       this.formComp,
       'Competencia creada.',
       () => (this.formComp = { codigo: '', nombre: '' })
@@ -818,6 +862,7 @@ export class CatalogoComponent implements OnInit {
   crearResultado(): void {
     this.enviar<ResultadoAprendizaje>(
       'resultados',
+      this.resultados,
       this.formRes,
       'Resultado de aprendizaje creado.',
       () => (this.formRes = { codigo: '', nombre: '' })
@@ -827,6 +872,7 @@ export class CatalogoComponent implements OnInit {
   asociarProgramaCompetencia(): void {
     this.enviar<ProgramaCompetencia>(
       'programa-competencias',
+      this.programaCompetencias,
       {
         programa: Number(this.formProgComp.programa),
         competencia: Number(this.formProgComp.competencia),
@@ -841,6 +887,7 @@ export class CatalogoComponent implements OnInit {
   asociarCompetenciaResultado(): void {
     this.enviar<CompetenciaResultado>(
       'competencia-resultados',
+      this.competenciaResultados,
       {
         competencia: Number(this.formCompRes.competencia),
         resultado: Number(this.formCompRes.resultado),
@@ -853,6 +900,7 @@ export class CatalogoComponent implements OnInit {
   crearProyecto(): void {
     this.enviar<ProyectoFormativo>(
       'proyectos-formativos',
+      this.proyectos,
       { ...this.formProyecto, programa: Number(this.formProyecto.programa) },
       'Proyecto formativo registrado.',
       () => (this.formProyecto = { programa: '', codigo: '', nombre: '' })
@@ -862,6 +910,7 @@ export class CatalogoComponent implements OnInit {
   crearActividadProyecto(): void {
     this.enviar<ActividadProyecto>(
       'actividades-proyecto',
+      this.actividadesProyecto,
       { ...this.formActProy, proyecto: Number(this.formActProy.proyecto) },
       'Actividad de proyecto registrada.',
       () => (this.formActProy = { proyecto: '', codigo: '', nombre: '' })
@@ -871,6 +920,7 @@ export class CatalogoComponent implements OnInit {
   vincularActividadResultado(): void {
     this.enviar<ActividadProyectoResultado>(
       'actividad-proyecto-resultados',
+      this.actividadesProyectoResultados,
       {
         actividad_proyecto: Number(this.formActProyRes.actividad_proyecto),
         resultado: Number(this.formActProyRes.resultado),
@@ -884,6 +934,7 @@ export class CatalogoComponent implements OnInit {
   crearActividadAprendizaje(): void {
     this.enviar<ActividadAprendizaje>(
       'actividades-aprendizaje',
+      this.actividadesAprendizaje,
       {
         resultado: Number(this.formActApr.resultado),
         nombre: this.formActApr.nombre,
@@ -897,6 +948,7 @@ export class CatalogoComponent implements OnInit {
   crearDepartamento(): void {
     this.enviar<Departamento>(
       'departamentos',
+      this.departamentos,
       this.formDepto,
       'Departamento registrado.',
       () => (this.formDepto = { codigo: '', nombre: '' })
@@ -906,6 +958,7 @@ export class CatalogoComponent implements OnInit {
   crearMunicipio(): void {
     this.enviar<Municipio>(
       'municipios',
+      this.municipios,
       { ...this.formMun, departamento: Number(this.formMun.departamento) },
       'Municipio registrado.',
       () => (this.formMun = { departamento: '', codigo: '', nombre: '' })
@@ -915,6 +968,7 @@ export class CatalogoComponent implements OnInit {
   crearAmbiente(): void {
     this.enviar<Ambiente>(
       'ambientes',
+      this.ambientes,
       { ...this.formAmbiente, municipio: Number(this.formAmbiente.municipio) },
       'Ambiente registrado.',
       () => (this.formAmbiente = { municipio: '', codigo: '', nombre: '', tipo: 'AULA', capacidad_aprendices: 30 })
@@ -924,6 +978,7 @@ export class CatalogoComponent implements OnInit {
   crearFicha(): void {
     this.enviar<Ficha>(
       'fichas',
+      this.fichas,
       { ...this.formFicha, programa: Number(this.formFicha.programa) },
       'Ficha creada correctamente.',
       () =>

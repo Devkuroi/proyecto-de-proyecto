@@ -1,6 +1,9 @@
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework import serializers
 from rest_framework.authtoken.models import Token
 
@@ -33,7 +36,7 @@ from .models import (
     SesionResultado,
     TipoNovedad,
 )
-from .permissions import obtener_rol
+from .permissions import ROLES_PROGRAMACION, obtener_rol
 from .services import guardar_sesion
 
 
@@ -132,6 +135,15 @@ class DocenteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Docente
         fields = "__all__"
+
+    def validate_usuario(self, value):
+        request = self.context.get("request")
+        actual = getattr(self.instance, "usuario", None)
+        if value != actual and (not request or obtener_rol(request.user) != RolUsuario.ADMIN):
+            raise serializers.ValidationError(
+                "Solo un administrador puede vincular cuentas de usuario a docentes."
+            )
+        return value
 
 
 class DocenteResultadoSerializer(serializers.ModelSerializer):
@@ -324,17 +336,20 @@ class NovedadProgramacionSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["fecha", "usuario"]
 
+    @transaction.atomic
     def create(self, validated_data):
         aplicar_cancelacion = validated_data.pop("aplicar_cancelacion", False)
         request = self.context["request"]
         rol = obtener_rol(request.user)
-        if rol == RolUsuario.DOCENTE:
+        if rol not in ROLES_PROGRAMACION:
             validated_data["estado"] = EstadoNovedad.REGISTRADA
             aplicar_cancelacion = False
         novedad = NovedadProgramacion.objects.create(**validated_data, usuario=request.user)
         if aplicar_cancelacion and novedad.tipo_novedad == TipoNovedad.CANCELACION:
-            novedad.sesion.estado = EstadoSesion.CANCELADA
-            novedad.sesion.save(update_fields=["estado", "actualizado_en"])
+            sesion = ProgramacionSesion.objects.select_for_update().get(pk=novedad.sesion_id)
+            sesion.estado = EstadoSesion.CANCELADA
+            sesion.save(update_fields=["estado", "actualizado_en"])
+            novedad.sesion = sesion
             novedad.estado = EstadoNovedad.APLICADA
             novedad.save(update_fields=["estado"])
         return novedad
@@ -343,7 +358,7 @@ class NovedadProgramacionSerializer(serializers.ModelSerializer):
 class UsuarioSerializer(serializers.ModelSerializer):
     rol = serializers.ChoiceField(choices=RolUsuario.choices, required=False)
     password = serializers.CharField(
-        write_only=True, required=False, allow_blank=True, min_length=6
+        write_only=True, required=False, allow_blank=True, min_length=8
     )
 
     class Meta:
@@ -367,10 +382,23 @@ class UsuarioSerializer(serializers.ModelSerializer):
         return data
 
     def validate(self, attrs):
-        if self.instance is None and not attrs.get("password"):
+        password = attrs.get("password")
+        if self.instance is None and not password:
             raise serializers.ValidationError(
-                {"password": "Debes definir una contraseña de al menos 6 caracteres."}
+                {"password": "Debes definir una contraseña de al menos 8 caracteres."}
             )
+        if password:
+            candidato = self.instance or User(
+                username=attrs.get("username", ""),
+                first_name=attrs.get("first_name", ""),
+                last_name=attrs.get("last_name", ""),
+                email=attrs.get("email", ""),
+            )
+            try:
+                validate_password(password, user=candidato)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({"password": list(exc.messages)}) from exc
+
         request = self.context.get("request")
         if self.instance is not None and request and request.user.id == self.instance.id:
             if attrs.get("is_active") is False:
@@ -383,6 +411,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
                 )
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         rol = validated_data.pop("rol", RolUsuario.DOCENTE)
         password = validated_data.pop("password")
@@ -391,6 +420,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
         user.perfil = perfil
         return user
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         rol = validated_data.pop("rol", None)
         password = validated_data.pop("password", "")
@@ -404,6 +434,8 @@ class UsuarioSerializer(serializers.ModelSerializer):
                 usuario=instance, defaults={"rol": rol}
             )
             instance.perfil = perfil
-        if not instance.is_active:
+        request = self.context.get("request")
+        cambio_clave_ajena = bool(password) and (not request or request.user.id != instance.id)
+        if not instance.is_active or cambio_clave_ajena:
             Token.objects.filter(user=instance).delete()
         return instance

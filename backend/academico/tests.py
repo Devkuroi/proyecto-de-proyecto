@@ -2,7 +2,9 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from rest_framework import status
+from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 from .models import (
@@ -102,6 +104,9 @@ class EducaSyncAPITests(APITestCase):
             fecha_inicio=date(2026, 9, 1),
             fecha_fin=date(2026, 12, 20),
         )
+
+    def tearDown(self):
+        cache.clear()
 
     def _payload_sesion(self, **overrides):
         base = {
@@ -403,3 +408,122 @@ class EducaSyncAPITests(APITestCase):
 
         deleted = self.client.delete(f"/api/usuarios/{uid}/")
         self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_seguridad_logout_revoca_token_y_usuario_sin_perfil_no_falla(self):
+        sin_perfil = User.objects.create_user(username="nuevo_sin_perfil", password="PasswordSegura9!")
+        self.client.force_authenticate(user=None)
+
+        login_res = self.client.post(
+            "/api/auth/login/",
+            {"username": sin_perfil.username, "password": "PasswordSegura9!"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(login_res.data["rol"], RolUsuario.DOCENTE)
+        token_key = login_res.data["token"]
+
+        logout_res = self.client.post(
+            "/api/auth/logout/", HTTP_AUTHORIZATION=f"Token {token_key}"
+        )
+        self.assertEqual(logout_res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Token.objects.filter(key=token_key).exists())
+
+        me_after = self.client.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Token {token_key}")
+        self.assertEqual(me_after.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_seguridad_impide_escalada_permisos_y_reasignacion_docente(self):
+        s1 = self.client.post("/api/sesiones/", self._payload_sesion(), format="json")
+        self.assertEqual(s1.status_code, status.HTTP_201_CREATED)
+
+        # Docente crea su propia restriccion pero no puede reasignarla por PATCH a otro docente
+        self.client.force_authenticate(user=self.docente_user)
+        rest = self.client.post(
+            "/api/restricciones-docente/",
+            {
+                "docente": self.docente.id,
+                "fecha_inicio": "2026-10-12",
+                "fecha_fin": "2026-10-12",
+                "motivo": "Cita medica",
+            },
+            format="json",
+        )
+        self.assertEqual(rest.status_code, status.HTTP_201_CREATED)
+        hijack = self.client.patch(
+            f"/api/restricciones-docente/{rest.data['id']}/",
+            {"docente": self.docente2.id},
+            format="json",
+        )
+        self.assertEqual(hijack.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Decanatura no puede cancelar sesiones mediante novedades ni borrar historial, ni vincular User a Docente
+        decanatura = User.objects.create_user(username="decano1", password="PasswordSegura9!")
+        PerfilUsuario.objects.create(usuario=decanatura, rol=RolUsuario.DECANATURA)
+        self.client.force_authenticate(user=decanatura)
+
+        nov = self.client.post(
+            "/api/novedades/",
+            {
+                "sesion": s1.data["id"],
+                "tipo_novedad": "CANCELACION",
+                "descripcion": "Intento de cancelacion sin rol de programacion",
+                "aplicar_cancelacion": True,
+            },
+            format="json",
+        )
+        self.assertEqual(nov.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(nov.data["estado"], "REGISTRADA")
+        sesion_actual = self.client.get(f"/api/sesiones/{s1.data['id']}/")
+        self.assertEqual(sesion_actual.data["estado"], EstadoSesion.PROGRAMADA)
+
+        del_nov = self.client.delete(f"/api/novedades/{nov.data['id']}/")
+        self.assertEqual(del_nov.status_code, status.HTTP_403_FORBIDDEN)
+
+        link_user = self.client.patch(
+            f"/api/docentes/{self.docente2.id}/",
+            {"usuario": self.admin.id},
+            format="json",
+        )
+        self.assertEqual(link_user.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_seguridad_validadores_password_throttling_y_filtros_invalidos(self):
+        weak = self.client.post(
+            "/api/usuarios/",
+            {
+                "username": "usuario_debil",
+                "rol": RolUsuario.DOCENTE,
+                "password": "password",
+            },
+            format="json",
+        )
+        self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("password", weak.data)
+
+        bad_filter = self.client.get("/api/sesiones/?ficha=invalido")
+        self.assertEqual(bad_filter.status_code, status.HTTP_400_BAD_REQUEST)
+        bad_date = self.client.get("/api/sesiones/?fecha_inicio=2026-99-99")
+        self.assertEqual(bad_date.status_code, status.HTTP_400_BAD_REQUEST)
+        bad_val_id = self.client.post(
+            "/api/sesiones/validar/",
+            self._payload_sesion(sesion_id="no-entero"),
+            format="json",
+        )
+        self.assertEqual(bad_val_id.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Carga mensual general debe resolverse en 1 sola consulta SQL (sin N+1)
+        with self.assertNumQueries(1):
+            res_carga = self.client.get("/api/docentes/carga-mensual/?anio=2026&mes=10")
+        self.assertEqual(res_carga.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res_carga.data), 2)
+
+        # Rate limiting en login frena ataques de fuerza bruta (>10 intentos/min)
+        self.client.force_authenticate(user=None)
+        cache.clear()
+        codigos = [
+            self.client.post(
+                "/api/auth/login/",
+                {"username": "admin_acad", "password": "wrong"},
+                format="json",
+            ).status_code
+            for _ in range(11)
+        ]
+        self.assertEqual(codigos[-1], status.HTTP_429_TOO_MANY_REQUESTS)

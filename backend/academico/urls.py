@@ -15,6 +15,7 @@ from .views import (
     DocenteViewSet,
     FichaViewSet,
     LoginView,
+    LogoutView,
     MeView,
     MunicipioViewSet,
     NovedadProgramacionViewSet,
@@ -52,6 +53,7 @@ router.register("usuarios", UsuarioViewSet, basename="usuario")
 
 urlpatterns = [
     path("auth/login/", LoginView.as_view(), name="api-login"),
+    path("auth/logout/", LogoutView.as_view(), name="api-logout"),
     path("auth/me/", MeView.as_view(), name="api-me"),
     path("", include(router.urls)),
 ]

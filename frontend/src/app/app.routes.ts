@@ -1,21 +1,43 @@
 import { Routes } from '@angular/router';
 import { adminGuard, authGuard } from './core/auth.guard';
-import { CargaDocenteComponent } from './pages/carga-docente.component';
-import { CatalogoComponent } from './pages/catalogo.component';
-import { DocentesComponent } from './pages/docentes.component';
-import { LoginComponent } from './pages/login.component';
-import { NovedadesComponent } from './pages/novedades.component';
-import { ProgramacionComponent } from './pages/programacion.component';
-import { UsuariosComponent } from './pages/usuarios.component';
 
 export const routes: Routes = [
-  { path: 'login', component: LoginComponent },
-  { path: 'programacion', component: ProgramacionComponent, canActivate: [authGuard] },
-  { path: 'carga-docente', component: CargaDocenteComponent, canActivate: [authGuard] },
-  { path: 'catalogo', component: CatalogoComponent, canActivate: [authGuard] },
-  { path: 'docentes', component: DocentesComponent, canActivate: [authGuard] },
-  { path: 'novedades', component: NovedadesComponent, canActivate: [authGuard] },
-  { path: 'usuarios', component: UsuariosComponent, canActivate: [authGuard, adminGuard] },
+  {
+    path: 'login',
+    loadComponent: () => import('./pages/login.component').then((m) => m.LoginComponent),
+  },
+  {
+    path: 'programacion',
+    loadComponent: () =>
+      import('./pages/programacion.component').then((m) => m.ProgramacionComponent),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'carga-docente',
+    loadComponent: () =>
+      import('./pages/carga-docente.component').then((m) => m.CargaDocenteComponent),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'catalogo',
+    loadComponent: () => import('./pages/catalogo.component').then((m) => m.CatalogoComponent),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'docentes',
+    loadComponent: () => import('./pages/docentes.component').then((m) => m.DocentesComponent),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'novedades',
+    loadComponent: () => import('./pages/novedades.component').then((m) => m.NovedadesComponent),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'usuarios',
+    loadComponent: () => import('./pages/usuarios.component').then((m) => m.UsuariosComponent),
+    canActivate: [authGuard, adminGuard],
+  },
   { path: '', pathMatch: 'full', redirectTo: 'programacion' },
   { path: '**', redirectTo: 'programacion' },
 ];

@@ -1,12 +1,13 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { of } from 'rxjs';
 import { App } from './app';
 import { routes } from './app.routes';
 import { ApiService } from './core/api.service';
+import { authInterceptor } from './core/auth.interceptor';
 import { API_BASE, AuthService } from './core/auth.service';
 import { CargaDocenteComponent } from './pages/carga-docente.component';
 import { CatalogoComponent } from './pages/catalogo.component';
@@ -43,7 +44,7 @@ describe('EducaSync Frontend', () => {
       ],
       providers: [
         provideRouter(routes),
-        provideHttpClient(),
+        provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
         { provide: ApiService, useValue: mockApi },
       ],
@@ -218,5 +219,67 @@ describe('EducaSync Frontend', () => {
         rol: 'COORDINADOR',
       })
     );
+  });
+
+  it('revoca token en servidor al cerrar sesion y limpia sesion ante 401 en interceptor', () => {
+    const auth = TestBed.inject(AuthService);
+    const http = TestBed.inject(HttpClient);
+    const httpMock = TestBed.inject(HttpTestingController);
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    auth.token.set('tok-activo');
+    auth.user.set({ user_id: 2, username: 'decano', rol: 'DECANATURA' });
+    expect(auth.canManageDocentes()).toBe(true);
+    expect(auth.canManageCatalog()).toBe(false);
+    expect(auth.canManageSchedule()).toBe(false);
+    expect(auth.canManageDisponibilidadDocente()).toBe(false);
+
+    // Un 401 invalida automaticamente la sesion local y redirige a /login
+    let statusError = 0;
+    http.get(`${API_BASE}/auth/me/`).subscribe({
+      error: (err) => {
+        statusError = err.status;
+      },
+    });
+    const meReq = httpMock.expectOne(`${API_BASE}/auth/me/`);
+    expect(meReq.request.headers.get('Authorization')).toBe('Token tok-activo');
+    meReq.flush({ detail: 'Token invalido' }, { status: 401, statusText: 'Unauthorized' });
+    expect(statusError).toBe(401);
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(navSpy).toHaveBeenCalledWith(['/login']);
+
+    // Logout explicito limpia estado local y envia POST /auth/logout/
+    auth.token.set('tok-salida');
+    auth.user.set({ user_id: 1, username: 'admin', rol: 'ADMIN' });
+    auth.logout();
+    expect(auth.isAuthenticated()).toBe(false);
+    const logoutReq = httpMock.expectOne(`${API_BASE}/auth/logout/`);
+    expect(logoutReq.request.method).toBe('POST');
+    expect(logoutReq.request.headers.get('Authorization')).toBe('Token tok-salida');
+    logoutReq.flush(null, { status: 204, statusText: 'No Content' });
+    httpMock.verify();
+  });
+
+  it('recarga solo el recurso modificado en CatalogoComponent en lugar de los 13 endpoints', () => {
+    const auth = TestBed.inject(AuthService);
+    auth.user.set({ user_id: 1, username: 'admin', rol: 'ADMIN' });
+
+    const fixture = TestBed.createComponent(CatalogoComponent);
+    fixture.detectChanges();
+    expect(mockApi.list).toHaveBeenCalledTimes(13);
+
+    mockApi.list.mockClear();
+    fixture.componentInstance.formPrograma = {
+      codigo: 'P-99',
+      nombre: 'Analitica',
+      nivel_formacion: 'Tecnólogo',
+      duracion_horas: 2200,
+    };
+    fixture.componentInstance.crearPrograma();
+
+    expect(mockApi.create).toHaveBeenCalledWith('programas', expect.objectContaining({ codigo: 'P-99' }));
+    expect(mockApi.list).toHaveBeenCalledTimes(1);
+    expect(mockApi.list).toHaveBeenCalledWith('programas');
   });
 });

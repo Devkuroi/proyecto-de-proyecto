@@ -1,4 +1,12 @@
-import { Component, ElementRef, OnInit, ViewChild, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnInit,
+  ViewChild,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, extractErrorMessage } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
@@ -17,6 +25,7 @@ const ROLES: { value: RolUsuario; label: string }[] = [
   selector: 'app-usuarios',
   standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="module-header">
       <h1>Gestión de usuarios</h1>
@@ -353,12 +362,12 @@ export class UsuariosComponent implements OnInit {
     }
     const id = this.editandoId();
     const passwordVal = this.password();
-    if (!id && passwordVal.length < 6) {
-      this.feedbackError.set('La contraseña debe tener al menos 6 caracteres.');
+    if (!id && passwordVal.length < 8) {
+      this.feedbackError.set('La contraseña debe tener al menos 8 caracteres.');
       return;
     }
-    if (id && passwordVal && passwordVal.length < 6) {
-      this.feedbackError.set('La nueva contraseña debe tener al menos 6 caracteres.');
+    if (id && passwordVal && passwordVal.length < 8) {
+      this.feedbackError.set('La nueva contraseña debe tener al menos 8 caracteres.');
       return;
     }
 
@@ -385,12 +394,7 @@ export class UsuariosComponent implements OnInit {
       next: (saved) => {
         this.guardando.set(false);
         if (id && this.esPropioUsuario(id) && saved?.username) {
-          const current = this.auth.user();
-          if (current) {
-            const updated = { ...current, username: saved.username };
-            localStorage.setItem('educasync_user', JSON.stringify(updated));
-            this.auth.user.set(updated);
-          }
+          this.auth.updateStoredUsername(saved.username);
         }
         this.feedbackOk.set(id ? 'Usuario actualizado correctamente.' : 'Usuario creado correctamente.');
         this.cancelarEdicion();

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { ApiService, extractErrorMessage } from '../core/api.service';
@@ -9,6 +9,7 @@ import { NovedadProgramacion, ProgramacionSesion } from '../core/models';
   selector: 'app-novedades',
   standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="module-header">
       <h1>Novedades y reprogramaciones</h1>
@@ -106,7 +107,9 @@ import { NovedadProgramacion, ProgramacionSesion } from '../core/models';
                     @if (auth.canManageSchedule()) {
                       <td>
                         @if (n.estado === 'REGISTRADA') {
-                          <button type="button" class="btn btn-sm" (click)="aprobar(n)">Aprobar</button>
+                          <button type="button" class="btn btn-sm" [disabled]="guardando()" (click)="aprobar(n)">
+                            Aprobar
+                          </button>
                         }
                       </td>
                     }
@@ -179,6 +182,7 @@ export class NovedadesComponent implements OnInit {
   registrarNovedad(): void {
     this.feedbackOk.set('');
     this.feedbackError.set('');
+    const cancelaSesion = this.form.aplicar_cancelacion && this.form.tipo_novedad === 'CANCELACION';
     this.guardando.set(true);
     this.api
       .create<NovedadProgramacion>('novedades', {
@@ -197,7 +201,7 @@ export class NovedadesComponent implements OnInit {
             aplicar_cancelacion: false,
           };
           this.feedbackOk.set('Novedad registrada con trazabilidad.');
-          this.cargarTodo();
+          this.recargarNovedades(cancelaSesion);
         },
         error: (err) => {
           this.guardando.set(false);
@@ -209,13 +213,31 @@ export class NovedadesComponent implements OnInit {
   aprobar(n: NovedadProgramacion): void {
     this.feedbackOk.set('');
     this.feedbackError.set('');
+    this.guardando.set(true);
     this.api.update<NovedadProgramacion>('novedades', n.id, { estado: 'APROBADA' }).subscribe({
       next: () => {
+        this.guardando.set(false);
         this.feedbackOk.set(`Novedad #${n.id} aprobada.`);
-        this.cargarTodo();
+        this.recargarNovedades(false);
       },
+      error: (err) => {
+        this.guardando.set(false);
+        this.feedbackError.set(extractErrorMessage(err));
+      },
+    });
+  }
+
+  private recargarNovedades(incluirSesiones: boolean): void {
+    this.api.list<NovedadProgramacion>('novedades').subscribe({
+      next: (lista) => this.novedades.set(lista),
       error: (err) => this.feedbackError.set(extractErrorMessage(err)),
     });
+    if (incluirSesiones) {
+      this.api.list<ProgramacionSesion>('sesiones').subscribe({
+        next: (lista) => this.sesiones.set(lista),
+        error: (err) => this.feedbackError.set(extractErrorMessage(err)),
+      });
+    }
   }
 
   claseEstado(estado: string): string {

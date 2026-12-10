@@ -1,6 +1,15 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ApiService, extractErrorMessage } from '../core/api.service';
 import { CargaMensual } from '../core/models';
 
@@ -8,6 +17,7 @@ import { CargaMensual } from '../core/models';
   selector: 'app-carga-docente',
   standalone: true,
   imports: [FormsModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="module-header">
       <h1>Control de carga horaria mensual</h1>
@@ -148,8 +158,9 @@ import { CargaMensual } from '../core/models';
     }
   `,
 })
-export class CargaDocenteComponent implements OnInit {
+export class CargaDocenteComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private cargaSub?: Subscription;
 
   readonly hoy = new Date();
   anio = this.hoy.getFullYear();
@@ -187,10 +198,15 @@ export class CargaDocenteComponent implements OnInit {
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.cargaSub?.unsubscribe();
+  }
+
   cargar(): void {
+    this.cargaSub?.unsubscribe();
     this.loading.set(true);
     this.error.set('');
-    this.api.cargaMensual(Number(this.anio), Number(this.mes)).subscribe({
+    this.cargaSub = this.api.cargaMensual(Number(this.anio), Number(this.mes)).subscribe({
       next: (data) => {
         this.filas.set(data);
         this.loading.set(false);

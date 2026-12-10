@@ -1,8 +1,11 @@
-from datetime import datetime
+import calendar
+from collections import defaultdict
+from datetime import date, datetime
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
+from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 
 from .models import (
@@ -13,6 +16,7 @@ from .models import (
     DocenteResultado,
     EstadoGeneral,
     EstadoSesion,
+    Ficha,
     ProgramacionSesion,
     RestriccionDocente,
     SesionDocente,
@@ -29,13 +33,13 @@ def calcular_duracion_horas(fecha, hora_inicio, hora_fin) -> Decimal:
     return (segundos / Decimal("3600")).quantize(Decimal("0.01"))
 
 
-def _verificar_disponibilidad_docente(docente, dia_semana, jornada, hora_inicio, hora_fin):
-    franjas = DisponibilidadDocente.objects.filter(docente=docente, dia_semana=dia_semana)
-    if not franjas.exists():
+def _verificar_franjas_docente(docente, franjas, jornada, hora_inicio, hora_fin):
+    if not franjas:
         return
-    bloqueada = franjas.filter(
-        disponible=False, hora_inicio__lt=hora_fin, hora_fin__gt=hora_inicio
-    ).first()
+    bloqueada = next(
+        (f for f in franjas if not f.disponible and f.hora_inicio < hora_fin and f.hora_fin > hora_inicio),
+        None,
+    )
     if bloqueada:
         raise ValidationError(
             {
@@ -45,10 +49,10 @@ def _verificar_disponibilidad_docente(docente, dia_semana, jornada, hora_inicio,
                 )
             }
         )
-    disponibles = franjas.filter(disponible=True, jornada=jornada)
-    if disponibles.exists() and not disponibles.filter(
-        hora_inicio__lte=hora_inicio, hora_fin__gte=hora_fin
-    ).exists():
+    disponibles = [f for f in franjas if f.disponible and f.jornada == jornada]
+    if disponibles and not any(
+        f.hora_inicio <= hora_inicio and f.hora_fin >= hora_fin for f in disponibles
+    ):
         raise ValidationError(
             {
                 "docentes": (
@@ -60,12 +64,15 @@ def _verificar_disponibilidad_docente(docente, dia_semana, jornada, hora_inicio,
 
 
 def _verificar_disponibilidad_ambiente(ambiente, dia_semana, jornada, hora_inicio, hora_fin):
-    franjas = DisponibilidadAmbiente.objects.filter(ambiente=ambiente, dia_semana=dia_semana)
-    if not franjas.exists():
+    franjas = list(
+        DisponibilidadAmbiente.objects.filter(ambiente=ambiente, dia_semana=dia_semana)
+    )
+    if not franjas:
         return
-    bloqueada = franjas.filter(
-        disponible=False, hora_inicio__lt=hora_fin, hora_fin__gt=hora_inicio
-    ).first()
+    bloqueada = next(
+        (f for f in franjas if not f.disponible and f.hora_inicio < hora_fin and f.hora_fin > hora_inicio),
+        None,
+    )
     if bloqueada:
         raise ValidationError(
             {
@@ -75,10 +82,10 @@ def _verificar_disponibilidad_ambiente(ambiente, dia_semana, jornada, hora_inici
                 )
             }
         )
-    disponibles = franjas.filter(disponible=True, jornada=jornada)
-    if disponibles.exists() and not disponibles.filter(
-        hora_inicio__lte=hora_inicio, hora_fin__gte=hora_fin
-    ).exists():
+    disponibles = [f for f in franjas if f.disponible and f.jornada == jornada]
+    if disponibles and not any(
+        f.hora_inicio <= hora_inicio and f.hora_fin >= hora_fin for f in disponibles
+    ):
         raise ValidationError(
             {
                 "ambiente": (
@@ -140,6 +147,9 @@ def validar_sesion(
                     )
                 }
             )
+
+    if ficha.estado != EstadoGeneral.ACTIVO:
+        raise ValidationError({"ficha": f"La ficha {ficha.numero_ficha} se encuentra inactiva."})
 
     if fecha < ficha.fecha_inicio or fecha > ficha.fecha_fin:
         raise ValidationError(
@@ -220,17 +230,36 @@ def validar_sesion(
             }
         )
 
+    franjas_por_docente = defaultdict(list)
+    for franja in DisponibilidadDocente.objects.filter(
+        docente_id__in=docente_ids, dia_semana=dia_semana
+    ):
+        franjas_por_docente[franja.docente_id].append(franja)
+
+    restricciones_por_docente = defaultdict(list)
+    for restriccion in RestriccionDocente.objects.filter(
+        docente_id__in=docente_ids, activo=True, fecha_inicio__lte=fecha, fecha_fin__gte=fecha
+    ):
+        restricciones_por_docente[restriccion.docente_id].append(restriccion)
+
+    cruces_por_docente = {}
+    for asig in (
+        SesionDocente.objects.filter(docente_id__in=docente_ids, sesion__in=sesiones_solapadas)
+        .select_related("sesion__ficha", "sesion__ambiente")
+        .order_by("sesion__fecha", "sesion__hora_inicio")
+    ):
+        cruces_por_docente.setdefault(asig.docente_id, asig.sesion)
+
     for d_item in docentes_data:
         docente = d_item["docente"]
         if docente.estado != EstadoGeneral.ACTIVO:
             raise ValidationError({"docentes": f"El docente {docente} se encuentra inactivo."})
 
-        _verificar_disponibilidad_docente(docente, dia_semana, jornada, hora_inicio, hora_fin)
-
-        restricciones = RestriccionDocente.objects.filter(
-            docente=docente, activo=True, fecha_inicio__lte=fecha, fecha_fin__gte=fecha
+        _verificar_franjas_docente(
+            docente, franjas_por_docente[docente.id], jornada, hora_inicio, hora_fin
         )
-        for restriccion in restricciones:
+
+        for restriccion in restricciones_por_docente[docente.id]:
             cubre_todo_el_dia = restriccion.hora_inicio is None
             se_cruza_hora = (
                 restriccion.hora_inicio is not None
@@ -247,11 +276,7 @@ def validar_sesion(
                     }
                 )
 
-        cruce_docente = (
-            sesiones_solapadas.filter(docentes_asignados__docente=docente)
-            .select_related("ficha", "ambiente")
-            .first()
-        )
+        cruce_docente = cruces_por_docente.get(docente.id)
         if cruce_docente:
             raise ValidationError(
                 {
@@ -276,7 +301,8 @@ def guardar_sesion(
     usuario=None,
     instance=None,
 ) -> ProgramacionSesion:
-    # Lock target room and instructors in deterministic PK order to prevent concurrent double-booking.
+    # Lock ficha, target room and instructors in deterministic order to prevent concurrent double-booking.
+    Ficha.objects.select_for_update().get(pk=validated_data["ficha"].id)
     Ambiente.objects.select_for_update().get(pk=validated_data["ambiente"].id)
     docente_ids = sorted({item["docente"].id for item in docentes_data})
     list(Docente.objects.select_for_update().filter(pk__in=docente_ids).order_by("pk"))
@@ -327,17 +353,12 @@ def guardar_sesion(
     return sesion
 
 
-def calcular_carga_mensual(docente: Docente, anio: int, mes: int) -> dict:
-    total = (
-        SesionDocente.objects.filter(
-            docente=docente,
-            sesion__fecha__year=anio,
-            sesion__fecha__month=mes,
-        )
-        .exclude(sesion__estado=EstadoSesion.CANCELADA)
-        .aggregate(total=Sum("horas_asignadas"))["total"]
-        or Decimal("0.00")
-    )
+def _rango_mes(anio: int, mes: int) -> tuple[date, date]:
+    ultimo_dia = calendar.monthrange(anio, mes)[1]
+    return date(anio, mes, 1), date(anio, mes, ultimo_dia)
+
+
+def _formatear_carga_docente(docente: Docente, total: Decimal, anio: int, mes: int) -> dict:
     meta = docente.horas_meta_mensual
     if total < meta:
         estado = "Pendiente"
@@ -357,3 +378,32 @@ def calcular_carga_mensual(docente: Docente, anio: int, mes: int) -> dict:
         "diferencia": (total - meta).quantize(Decimal("0.01")),
         "estado": estado,
     }
+
+
+def calcular_carga_mensual(docente: Docente, anio: int, mes: int) -> dict:
+    inicio_mes, fin_mes = _rango_mes(anio, mes)
+    total = (
+        SesionDocente.objects.filter(
+            docente=docente,
+            sesion__fecha__range=(inicio_mes, fin_mes),
+        )
+        .exclude(sesion__estado=EstadoSesion.CANCELADA)
+        .aggregate(total=Sum("horas_asignadas"))["total"]
+        or Decimal("0.00")
+    )
+    return _formatear_carga_docente(docente, total, anio, mes)
+
+
+def calcular_carga_mensual_general(queryset, anio: int, mes: int) -> list[dict]:
+    inicio_mes, fin_mes = _rango_mes(anio, mes)
+    docentes = queryset.annotate(
+        horas_mes=Coalesce(
+            Sum(
+                "sesiones_asignadas__horas_asignadas",
+                filter=Q(sesiones_asignadas__sesion__fecha__range=(inicio_mes, fin_mes))
+                & ~Q(sesiones_asignadas__sesion__estado=EstadoSesion.CANCELADA),
+            ),
+            Decimal("0.00"),
+        )
+    )
+    return [_formatear_carga_docente(d, d.horas_mes, anio, mes) for d in docentes]

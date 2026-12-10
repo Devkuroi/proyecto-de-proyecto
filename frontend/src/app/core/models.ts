@@ -1,15 +1,18 @@
-export type RolUsuario =
-  | 'ADMIN'
-  | 'DECANATURA'
-  | 'JEFE_DEPARTAMENTO'
-  | 'COORDINADOR'
-  | 'PROGRAMADOR'
-  | 'DOCENTE';
+export const ROLES_USUARIO = [
+  'ADMIN',
+  'DECANATURA',
+  'JEFE_DEPARTAMENTO',
+  'COORDINADOR',
+  'PROGRAMADOR',
+  'DOCENTE',
+] as const;
+
+export type RolUsuario = (typeof ROLES_USUARIO)[number];
 
 export interface AuthUser {
   user_id: number;
   username: string;
-  rol: string;
+  rol: RolUsuario;
 }
 
 export interface UsuarioSistema {

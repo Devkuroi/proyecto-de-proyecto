@@ -22,6 +22,7 @@ from .models import (
     DisponibilidadDocente,
     Docente,
     DocenteResultado,
+    EstadoSesion,
     Ficha,
     Municipio,
     NovedadProgramacion,
@@ -34,6 +35,9 @@ from .models import (
     RolUsuario,
 )
 from .permissions import (
+    ROLES_CURRICULAR,
+    ROLES_DOCENTES,
+    ROLES_PROGRAMACION,
     LecturaAutenticadaEscrituraPorRol,
     PermisoDisponibilidadDocente,
     SoloAdmin,
@@ -62,21 +66,41 @@ from .serializers import (
     ResultadoAprendizajeSerializer,
     UsuarioSerializer,
 )
-from .services import calcular_carga_mensual, validar_sesion
+from .services import calcular_carga_mensual, calcular_carga_mensual_general, validar_sesion
 
-ROLES_CURRICULAR = {RolUsuario.ADMIN, RolUsuario.COORDINADOR, RolUsuario.JEFE_DEPARTAMENTO}
-ROLES_DOCENTES = {RolUsuario.ADMIN, RolUsuario.JEFE_DEPARTAMENTO, RolUsuario.DECANATURA}
-ROLES_PROGRAMACION = {
-    RolUsuario.ADMIN,
-    RolUsuario.COORDINADOR,
-    RolUsuario.JEFE_DEPARTAMENTO,
-    RolUsuario.PROGRAMADOR,
-}
+
+def _parsear_entero(valor, campo: str) -> int:
+    try:
+        entero = int(valor)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError({campo: f"El parametro '{campo}' debe ser un numero entero."}) from exc
+    if entero < 1:
+        raise ValidationError({campo: f"El parametro '{campo}' debe ser mayor a cero."})
+    return entero
+
+
+def _filtrar_id(qs, request, param: str, lookup: str):
+    valor = request.query_params.get(param)
+    if valor in (None, ""):
+        return qs
+    return qs.filter(**{lookup: _parsear_entero(valor, param)})
+
+
+def _filtrar_fecha(qs, request, param: str, lookup: str):
+    valor = request.query_params.get(param)
+    if not valor:
+        return qs
+    try:
+        fecha_valida = date.fromisoformat(valor)
+    except ValueError as exc:
+        raise ValidationError({param: "Formato de fecha invalido. Usa YYYY-MM-DD."}) from exc
+    return qs.filter(**{lookup: fecha_valida})
 
 
 class LoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_scope = "login"
 
     def post(self, request, *args, **kwargs):
         username = (request.data.get("username") or "").strip()
@@ -109,6 +133,14 @@ class LoginView(APIView):
                 "rol": obtener_rol(user),
             }
         )
+
+
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        Token.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MeView(APIView):
@@ -152,11 +184,7 @@ class ProgramaCompetenciaViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_CURRICULAR
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        programa_id = self.request.query_params.get("programa")
-        if programa_id:
-            qs = qs.filter(programa_id=programa_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "programa", "programa_id")
 
 
 class CompetenciaResultadoViewSet(viewsets.ModelViewSet):
@@ -166,11 +194,7 @@ class CompetenciaResultadoViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_CURRICULAR
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        competencia_id = self.request.query_params.get("competencia")
-        if competencia_id:
-            qs = qs.filter(competencia_id=competencia_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "competencia", "competencia_id")
 
 
 class ProyectoFormativoViewSet(viewsets.ModelViewSet):
@@ -180,11 +204,7 @@ class ProyectoFormativoViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_CURRICULAR
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        programa_id = self.request.query_params.get("programa")
-        if programa_id:
-            qs = qs.filter(programa_id=programa_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "programa", "programa_id")
 
 
 class ActividadProyectoViewSet(viewsets.ModelViewSet):
@@ -194,11 +214,7 @@ class ActividadProyectoViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_CURRICULAR
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        proyecto_id = self.request.query_params.get("proyecto")
-        if proyecto_id:
-            qs = qs.filter(proyecto_id=proyecto_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "proyecto", "proyecto_id")
 
 
 class ActividadProyectoResultadoViewSet(viewsets.ModelViewSet):
@@ -215,11 +231,7 @@ class ActividadAprendizajeViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_CURRICULAR
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        resultado_id = self.request.query_params.get("resultado")
-        if resultado_id:
-            qs = qs.filter(resultado_id=resultado_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "resultado", "resultado_id")
 
 
 class DepartamentoViewSet(viewsets.ModelViewSet):
@@ -236,11 +248,7 @@ class MunicipioViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_CURRICULAR
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        depto_id = self.request.query_params.get("departamento")
-        if depto_id:
-            qs = qs.filter(departamento_id=depto_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "departamento", "departamento_id")
 
 
 class AmbienteViewSet(viewsets.ModelViewSet):
@@ -250,11 +258,7 @@ class AmbienteViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_CURRICULAR
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        municipio_id = self.request.query_params.get("municipio")
-        if municipio_id:
-            qs = qs.filter(municipio_id=municipio_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "municipio", "municipio_id")
 
 
 def _parsear_periodo(request):
@@ -264,6 +268,8 @@ def _parsear_periodo(request):
         mes = int(request.query_params.get("mes", hoy.month))
     except ValueError as exc:
         raise ValidationError({"periodo": "anio y mes deben ser numeros enteros."}) from exc
+    if not (1900 <= anio <= 2100):
+        raise ValidationError({"anio": "El anio debe estar entre 1900 y 2100."})
     if not (1 <= mes <= 12):
         raise ValidationError({"mes": "El mes debe estar entre 1 y 12."})
     return anio, mes
@@ -284,8 +290,7 @@ class DocenteViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["get"], url_path="carga-mensual")
     def carga_mensual_general(self, request):
         anio, mes = _parsear_periodo(request)
-        reporte = [calcular_carga_mensual(d, anio, mes) for d in self.get_queryset()]
-        return Response(reporte)
+        return Response(calcular_carga_mensual_general(self.get_queryset(), anio, mes))
 
 
 class DocenteResultadoViewSet(viewsets.ModelViewSet):
@@ -295,11 +300,7 @@ class DocenteResultadoViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_DOCENTES
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        docente_id = self.request.query_params.get("docente")
-        if docente_id:
-            qs = qs.filter(docente_id=docente_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "docente", "docente_id")
 
 
 class FichaViewSet(viewsets.ModelViewSet):
@@ -309,11 +310,16 @@ class FichaViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_CURRICULAR
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        programa_id = self.request.query_params.get("programa")
-        if programa_id:
-            qs = qs.filter(programa_id=programa_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "programa", "programa_id")
+
+
+def _validar_propiedad_docente(user, serializer, mensaje: str):
+    if obtener_rol(user) == RolUsuario.DOCENTE:
+        docente = serializer.validated_data.get(
+            "docente", getattr(serializer.instance, "docente", None)
+        )
+        if not docente or docente.usuario_id != user.id:
+            raise PermissionDenied(mensaje)
 
 
 class DisponibilidadDocenteViewSet(viewsets.ModelViewSet):
@@ -322,17 +328,22 @@ class DisponibilidadDocenteViewSet(viewsets.ModelViewSet):
     permission_classes = [PermisoDisponibilidadDocente]
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        docente_id = self.request.query_params.get("docente")
-        if docente_id:
-            qs = qs.filter(docente_id=docente_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "docente", "docente_id")
 
     def perform_create(self, serializer):
-        if obtener_rol(self.request.user) == RolUsuario.DOCENTE:
-            docente = serializer.validated_data["docente"]
-            if docente.usuario_id != self.request.user.id:
-                raise PermissionDenied("Un docente solo puede gestionar su propia disponibilidad.")
+        _validar_propiedad_docente(
+            self.request.user,
+            serializer,
+            "Un docente solo puede gestionar su propia disponibilidad.",
+        )
+        serializer.save()
+
+    def perform_update(self, serializer):
+        _validar_propiedad_docente(
+            self.request.user,
+            serializer,
+            "Un docente solo puede gestionar su propia disponibilidad.",
+        )
         serializer.save()
 
 
@@ -343,11 +354,7 @@ class DisponibilidadAmbienteViewSet(viewsets.ModelViewSet):
     roles_escritura = ROLES_PROGRAMACION
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        ambiente_id = self.request.query_params.get("ambiente")
-        if ambiente_id:
-            qs = qs.filter(ambiente_id=ambiente_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "ambiente", "ambiente_id")
 
 
 class RestriccionDocenteViewSet(viewsets.ModelViewSet):
@@ -356,17 +363,22 @@ class RestriccionDocenteViewSet(viewsets.ModelViewSet):
     permission_classes = [PermisoDisponibilidadDocente]
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        docente_id = self.request.query_params.get("docente")
-        if docente_id:
-            qs = qs.filter(docente_id=docente_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "docente", "docente_id")
 
     def perform_create(self, serializer):
-        if obtener_rol(self.request.user) == RolUsuario.DOCENTE:
-            docente = serializer.validated_data["docente"]
-            if docente.usuario_id != self.request.user.id:
-                raise PermissionDenied("Un docente solo puede registrar sus propias restricciones.")
+        _validar_propiedad_docente(
+            self.request.user,
+            serializer,
+            "Un docente solo puede registrar sus propias restricciones.",
+        )
+        serializer.save()
+
+    def perform_update(self, serializer):
+        _validar_propiedad_docente(
+            self.request.user,
+            serializer,
+            "Un docente solo puede modificar sus propias restricciones.",
+        )
         serializer.save()
 
 
@@ -380,17 +392,12 @@ class ProgramacionSesionViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        params = self.request.query_params
-        if params.get("ficha"):
-            qs = qs.filter(ficha_id=params["ficha"])
-        if params.get("ambiente"):
-            qs = qs.filter(ambiente_id=params["ambiente"])
-        if params.get("docente"):
-            qs = qs.filter(docentes_asignados__docente_id=params["docente"]).distinct()
-        if params.get("fecha_inicio"):
-            qs = qs.filter(fecha__gte=params["fecha_inicio"])
-        if params.get("fecha_fin"):
-            qs = qs.filter(fecha__lte=params["fecha_fin"])
+        qs = _filtrar_id(qs, self.request, "ficha", "ficha_id")
+        qs = _filtrar_id(qs, self.request, "ambiente", "ambiente_id")
+        if self.request.query_params.get("docente"):
+            qs = _filtrar_id(qs, self.request, "docente", "docentes_asignados__docente_id").distinct()
+        qs = _filtrar_fecha(qs, self.request, "fecha_inicio", "fecha__gte")
+        qs = _filtrar_fecha(qs, self.request, "fecha_fin", "fecha__lte")
         return qs
 
     @action(detail=False, methods=["post"], url_path="validar")
@@ -398,6 +405,12 @@ class ProgramacionSesionViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        raw_sesion_id = request.data.get("sesion_id")
+        sesion_id = (
+            _parsear_entero(raw_sesion_id, "sesion_id")
+            if raw_sesion_id not in (None, "")
+            else None
+        )
         duracion = validar_sesion(
             ficha=data["ficha"],
             ambiente=data["ambiente"],
@@ -407,8 +420,8 @@ class ProgramacionSesionViewSet(viewsets.ModelViewSet):
             hora_fin=data["hora_fin"],
             docentes_data=data["docentes_asignados"],
             resultados_data=data["resultados_asignados"],
-            estado=data.get("estado"),
-            sesion_id=request.data.get("sesion_id"),
+            estado=data.get("estado", EstadoSesion.PROGRAMADA),
+            sesion_id=sesion_id,
         )
         return Response({"valido": True, "duracion_horas": duracion}, status=status.HTTP_200_OK)
 
@@ -419,16 +432,17 @@ class NovedadProgramacionViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        sesion_id = self.request.query_params.get("sesion")
-        if sesion_id:
-            qs = qs.filter(sesion_id=sesion_id)
-        return qs
+        return _filtrar_id(super().get_queryset(), self.request, "sesion", "sesion_id")
 
     def perform_update(self, serializer):
         if obtener_rol(self.request.user) not in ROLES_PROGRAMACION:
             raise PermissionDenied("Solo coordinacion o jefatura puede aprobar o actualizar novedades.")
         serializer.save()
+
+    def perform_destroy(self, instance):
+        if obtener_rol(self.request.user) not in ROLES_PROGRAMACION:
+            raise PermissionDenied("Solo coordinacion o jefatura puede eliminar novedades.")
+        instance.delete()
 
 
 class UsuarioViewSet(viewsets.ModelViewSet):

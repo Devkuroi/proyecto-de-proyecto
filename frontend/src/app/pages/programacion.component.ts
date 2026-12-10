@@ -1,6 +1,16 @@
-import { Component, ElementRef, HostListener, OnInit, ViewChild, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { Subscription, forkJoin } from 'rxjs';
 import { ApiService, extractErrorMessage } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import {
@@ -21,10 +31,18 @@ interface FilaResultadoForm {
   horas_asignadas: string;
 }
 
+function fechaLocalISO(fecha = new Date()): string {
+  const anio = fecha.getFullYear();
+  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+  const dia = String(fecha.getDate()).padStart(2, '0');
+  return `${anio}-${mes}-${dia}`;
+}
+
 @Component({
   selector: 'app-programacion',
   standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="module-header">
       <h1>Programación de sesiones y control de cruces</h1>
@@ -370,12 +388,14 @@ interface FilaResultadoForm {
     }
   `,
 })
-export class ProgramacionComponent implements OnInit {
+export class ProgramacionComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
 
   @ViewChild('modalDialog') modalDialog?: ElementRef<HTMLElement>;
   private ultimoFoco: HTMLElement | null = null;
+  private sesionesSub?: Subscription;
+  private focoTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly sesiones = signal<ProgramacionSesion[]>([]);
   readonly fichas = signal<Ficha[]>([]);
@@ -413,6 +433,13 @@ export class ProgramacionComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarTodo();
+  }
+
+  ngOnDestroy(): void {
+    this.sesionesSub?.unsubscribe();
+    if (this.focoTimer !== null) {
+      clearTimeout(this.focoTimer);
+    }
   }
 
   @HostListener('document:keydown.escape')
@@ -458,10 +485,11 @@ export class ProgramacionComponent implements OnInit {
   }
 
   cargarSesiones(): void {
+    this.sesionesSub?.unsubscribe();
     this.loading.set(true);
     this.error.set('');
     this.filtrosAplicados.set(this.hayFiltrosActivos());
-    this.api
+    this.sesionesSub = this.api
       .list<ProgramacionSesion>('sesiones', {
         ficha: this.filtroFicha,
         ambiente: this.filtroAmbiente,
@@ -519,7 +547,7 @@ export class ProgramacionComponent implements OnInit {
       this.form = {
         ficha: '',
         ambiente: '',
-        fecha: new Date().toISOString().slice(0, 10),
+        fecha: fechaLocalISO(),
         jornada: 'MANANA',
         hora_inicio: '08:00',
         hora_fin: '11:00',
@@ -530,7 +558,11 @@ export class ProgramacionComponent implements OnInit {
       this.formResultados = [{ resultado: '', horas_asignadas: '3.00' }];
     }
     this.modalAbierto.set(true);
-    setTimeout(() => {
+    if (this.focoTimer !== null) {
+      clearTimeout(this.focoTimer);
+    }
+    this.focoTimer = setTimeout(() => {
+      this.focoTimer = null;
       const dialog = this.modalDialog?.nativeElement;
       const primero = dialog?.querySelector<HTMLElement>(
         'button, select, input, textarea, [tabindex]:not([tabindex="-1"])'

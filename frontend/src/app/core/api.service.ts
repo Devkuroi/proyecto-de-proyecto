@@ -6,7 +6,7 @@ import { CargaMensual, ProgramacionSesion } from './models';
 export function extractErrorMessage(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
     if (err.status === 0) {
-      return 'No se pudo conectar con el servidor Django en http://127.0.0.1:8000.';
+      return 'No se pudo establecer conexión con el servidor. Verifica tu red e inténtalo de nuevo.';
     }
     const body = err.error;
     if (typeof body === 'string') return body;

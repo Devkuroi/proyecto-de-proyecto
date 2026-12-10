@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { extractErrorMessage } from '../core/api.service';
@@ -8,6 +8,7 @@ import { AuthService } from '../core/auth.service';
   selector: 'app-login',
   standalone: true,
   imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="login-shell">
       <section class="panel login-card" aria-labelledby="login-title">

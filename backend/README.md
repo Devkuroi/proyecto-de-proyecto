@@ -34,7 +34,7 @@ $env:DB_ENGINE="sqlite"
 ```
 
 ## Endpoints principales (`/api/`)
-- Autenticacion: `POST /api/auth/login/`, `GET /api/auth/me/`
+- Autenticacion: `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/`
 - Curriculo y planeacion (HU-01 a HU-03): `/programas/`, `/competencias/`, `/resultados/`, `/programa-competencias/`, `/competencia-resultados/`, `/proyectos-formativos/`, `/actividades-proyecto/`, `/actividad-proyecto-resultados/`, `/actividades-aprendizaje/`
 - Docentes y ubicacion (HU-04 a HU-05): `/docentes/`, `/docente-resultados/`, `/departamentos/`, `/municipios/`, `/ambientes/`
 - Fichas y disponibilidad (HU-06 a HU-07): `/fichas/`, `/disponibilidades-docente/`, `/disponibilidades-ambiente/`, `/restricciones-docente/`
