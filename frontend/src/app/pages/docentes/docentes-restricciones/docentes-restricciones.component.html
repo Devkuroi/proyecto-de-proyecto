@@ -1,0 +1,59 @@
+<div [class.split-workspace]="canManage()">
+  @if (canManage()) {
+    <section class="panel">
+      <h2>Registrar restricción</h2>
+      <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearRestriccion()">
+        <div class="field">
+          <label for="re-doc">Docente</label>
+          <select id="re-doc" name="reDoc" required [(ngModel)]="formRest.docente">
+            <option value="">Seleccionar docente</option>
+            @for (d of docentes(); track d.id) {
+              <option [value]="d.id">{{ d.nombres }} {{ d.apellidos }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="re-ini">Fecha inicio</label>
+          <input id="re-ini" name="reIni" type="date" required [(ngModel)]="formRest.fecha_inicio" />
+        </div>
+        <div class="field">
+          <label for="re-fin">Fecha fin</label>
+          <input id="re-fin" name="reFin" type="date" required [(ngModel)]="formRest.fecha_fin" />
+        </div>
+        <div class="field">
+          <label for="re-mot">Motivo</label>
+          <input id="re-mot" name="reMot" required [(ngModel)]="formRest.motivo" />
+        </div>
+        <div class="actions-row" style="margin-top: 0;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Registrar restricción</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <section class="panel">
+    @if (restricciones().length === 0) {
+      <div class="state-box"><p>No hay restricciones activas registradas.</p></div>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Docente</th><th>Período</th><th>Motivo</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (r of restricciones(); track r.id) {
+              <tr>
+                <td>{{ nombreDocente(r.docente) }}</td>
+                <td class="tabular">{{ r.fecha_inicio }} a {{ r.fecha_fin }}</td>
+                <td>{{ r.motivo }}</td>
+                <td>
+                  <span class="status-tag" [class]="r.activo ? 'status-warn' : 'status-ok'">
+                    {{ r.activo ? 'Activa' : 'Inactiva' }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

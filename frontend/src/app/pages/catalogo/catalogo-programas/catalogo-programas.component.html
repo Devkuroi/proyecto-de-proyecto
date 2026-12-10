@@ -1,0 +1,71 @@
+<div [class.split-workspace]="canManage()">
+  @if (canManage()) {
+    <section class="panel">
+      <h2>Registrar programa</h2>
+      <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearPrograma()">
+        <div class="field">
+          <label for="p-cod">Código único</label>
+          <input id="p-cod" name="pCod" required [(ngModel)]="formPrograma.codigo" />
+        </div>
+        <div class="field">
+          <label for="p-nom">Nombre</label>
+          <input id="p-nom" name="pNom" required [(ngModel)]="formPrograma.nombre" />
+        </div>
+        <div class="field">
+          <label for="p-niv">Nivel de formación</label>
+          <input id="p-niv" name="pNiv" required [(ngModel)]="formPrograma.nivel_formacion" />
+        </div>
+        <div class="field">
+          <label for="p-hor">Duración (horas)</label>
+          <input id="p-hor" name="pHor" type="number" min="1" required [(ngModel)]="formPrograma.duracion_horas" />
+        </div>
+        <div class="actions-row" style="margin-top: 0;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar programa</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <section class="panel">
+    @if (programas().length === 0) {
+      <div class="state-box"><p>Aún no hay programas registrados.</p></div>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Nombre</th>
+              <th>Nivel</th>
+              <th>Duración</th>
+              <th>Estado</th>
+              @if (canManage()) { <th>Acción</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of programas(); track p.id) {
+              <tr>
+                <td class="tabular"><strong>{{ p.codigo }}</strong></td>
+                <td>{{ p.nombre }}</td>
+                <td>{{ p.nivel_formacion }}</td>
+                <td class="tabular">{{ p.duracion_horas }} h</td>
+                <td>
+                  <span class="status-tag" [class]="p.estado === 'ACTIVO' ? 'status-ok' : 'status-warn'">
+                    {{ p.estado }}
+                  </span>
+                </td>
+                @if (canManage()) {
+                  <td>
+                    <button type="button" class="btn btn-sm" [disabled]="guardando()" (click)="alternarEstadoPrograma(p)">
+                      {{ p.estado === 'ACTIVO' ? 'Inactivar' : 'Activar' }}
+                    </button>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

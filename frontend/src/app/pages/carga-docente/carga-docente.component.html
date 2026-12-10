@@ -1,0 +1,101 @@
+<header class="module-header">
+  <h1>Control de carga horaria mensual</h1>
+</header>
+
+<section class="panel" aria-label="Selección de período">
+  <form class="field-grid" (ngSubmit)="cargar()">
+    <div class="field">
+      <label for="c-anio">Año</label>
+      <input id="c-anio" name="anio" type="number" min="2020" max="2040" required [(ngModel)]="anio" />
+    </div>
+
+    <div class="field">
+      <label for="c-mes">Mes</label>
+      <select id="c-mes" name="mes" [(ngModel)]="mes">
+        @for (m of meses; track m.valor) {
+          <option [value]="m.valor">{{ m.nombre }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="actions-row" style="margin-top: 0; align-self: end;">
+      <button type="submit" class="btn btn-primary">Consultar carga</button>
+    </div>
+  </form>
+</section>
+
+@if (!loading() && !error() && filas().length > 0) {
+  <section class="summary-strip" aria-label="Resumen del período consultado">
+    <div class="summary-cell">
+      <span class="summary-label">Docentes evaluados</span>
+      <strong class="summary-val tabular">{{ filas().length }}</strong>
+    </div>
+    <div class="summary-cell">
+      <span class="summary-label">Pendiente</span>
+      <strong class="summary-val tabular">{{ resumen().pendientes }}</strong>
+    </div>
+    <div class="summary-cell">
+      <span class="summary-label">Cumplido</span>
+      <strong class="summary-val tabular">{{ resumen().cumplidos }}</strong>
+    </div>
+    <div class="summary-cell">
+      <span class="summary-label">Excedido</span>
+      <strong class="summary-val tabular">{{ resumen().excedidos }}</strong>
+    </div>
+  </section>
+}
+
+<section class="panel" aria-label="Detalle de carga por docente">
+  @if (loading()) {
+    <div class="state-box" role="status">
+      <p>Calculando horas programadas del período...</p>
+    </div>
+  } @else if (error()) {
+    <div class="state-box" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="btn btn-primary" (click)="cargar()">Reintentar</button>
+    </div>
+  } @else if (filas().length === 0) {
+    <div class="state-box">
+      <p>No hay docentes registrados para calcular carga en este período.</p>
+      <a routerLink="/docentes" class="btn btn-primary">Registrar docentes</a>
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Docente</th>
+            <th>Identificación</th>
+            <th>Programadas</th>
+            <th>Meta mensual</th>
+            <th>Diferencia</th>
+            <th>Avance</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of filas(); track f.docente_id) {
+            <tr>
+              <td><strong>{{ f.docente_nombre }}</strong></td>
+              <td class="tabular">{{ f.identificacion }}</td>
+              <td class="tabular">{{ f.horas_programadas }} h</td>
+              <td class="tabular">{{ f.horas_meta_mensual }} h</td>
+              <td class="tabular">{{ f.diferencia > 0 ? '+' : '' }}{{ f.diferencia }} h</td>
+              <td style="min-width: 140px;">
+                <div class="meter-track" [attr.aria-label]="'Avance ' + porcentaje(f) + ' por ciento'">
+                  <div class="meter-fill" [style.width.%]="porcentaje(f)"></div>
+                </div>
+              </td>
+              <td>
+                <span class="status-tag" [class]="claseEstado(f.estado)">
+                  {{ f.estado }}
+                </span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

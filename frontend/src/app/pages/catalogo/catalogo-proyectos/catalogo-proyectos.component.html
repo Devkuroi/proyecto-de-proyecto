@@ -1,0 +1,172 @@
+<div [class.split-workspace]="canManage()">
+  @if (canManage()) {
+    <section class="panel">
+      <h2>Planeación pedagógica</h2>
+      <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearProyecto()">
+        <div class="field">
+          <label for="pf-prog">Programa</label>
+          <select id="pf-prog" name="pfProg" required [(ngModel)]="formProyecto.programa">
+            <option value="">Seleccionar programa</option>
+            @for (p of programas(); track p.id) {
+              <option [value]="p.id">{{ p.codigo }} - {{ p.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="pf-cod">Código proyecto</label>
+          <input id="pf-cod" name="pfCod" required [(ngModel)]="formProyecto.codigo" />
+        </div>
+        <div class="field">
+          <label for="pf-nom">Nombre proyecto</label>
+          <input id="pf-nom" name="pfNom" required [(ngModel)]="formProyecto.nombre" />
+        </div>
+        <div class="actions-row" style="margin-top: 0;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar proyecto</button>
+        </div>
+      </form>
+
+      <hr class="divider" />
+
+      <form class="field-grid" (ngSubmit)="crearActividadProyecto()">
+        <div class="field">
+          <label for="ap-proy">Proyecto formativo</label>
+          <select id="ap-proy" name="apProy" required [(ngModel)]="formActProy.proyecto">
+            <option value="">Seleccionar proyecto</option>
+            @for (pf of proyectos(); track pf.id) {
+              <option [value]="pf.id">{{ pf.codigo }} - {{ pf.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="ap-cod">Código actividad</label>
+          <input id="ap-cod" name="apCod" required [(ngModel)]="formActProy.codigo" />
+        </div>
+        <div class="field">
+          <label for="ap-nom">Actividad de proyecto</label>
+          <input id="ap-nom" name="apNom" required [(ngModel)]="formActProy.nombre" />
+        </div>
+        <div class="actions-row" style="margin-top: 0;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar actividad de proyecto</button>
+        </div>
+      </form>
+
+      <hr class="divider" />
+
+      <form class="field-grid" (ngSubmit)="vincularActividadResultado()">
+        <div class="field">
+          <label for="apr-act">Actividad de proyecto</label>
+          <select id="apr-act" name="aprAct" required [(ngModel)]="formActProyRes.actividad_proyecto">
+            <option value="">Seleccionar actividad</option>
+            @for (ap of actividadesProyecto(); track ap.id) {
+              <option [value]="ap.id">{{ ap.codigo }} - {{ ap.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="apr-res">Resultado</label>
+          <select id="apr-res" name="aprRes" required [(ngModel)]="formActProyRes.resultado">
+            <option value="">Seleccionar resultado</option>
+            @for (r of resultados(); track r.id) {
+              <option [value]="r.id">{{ r.codigo }} - {{ r.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="apr-hor">Horas planeadas</label>
+          <input id="apr-hor" name="aprHor" type="number" step="0.25" min="0.25" required [(ngModel)]="formActProyRes.horas_planeadas" />
+        </div>
+        <div class="actions-row" style="margin-top: 0;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Vincular resultado</button>
+        </div>
+      </form>
+
+      <hr class="divider" />
+
+      <form class="field-grid" (ngSubmit)="crearActividadAprendizaje()">
+        <div class="field">
+          <label for="aa-res">Resultado</label>
+          <select id="aa-res" name="aaRes" required [(ngModel)]="formActApr.resultado">
+            <option value="">Seleccionar resultado</option>
+            @for (r of resultados(); track r.id) {
+              <option [value]="r.id">{{ r.codigo }} - {{ r.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="aa-nom">Actividad de aprendizaje</label>
+          <input id="aa-nom" name="aaNom" required [(ngModel)]="formActApr.nombre" />
+        </div>
+        <div class="field">
+          <label for="aa-hor">Horas estimadas</label>
+          <input id="aa-hor" name="aaHor" type="number" step="0.25" min="0.25" required [(ngModel)]="formActApr.horas_estimadas" />
+        </div>
+        <div class="actions-row" style="margin-top: 0;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar actividad de aprendizaje</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <section class="panel">
+    <h2>Proyectos formativos ({{ proyectos().length }})</h2>
+    @if (proyectos().length === 0) {
+      <div class="state-box" style="margin-top: 0.75rem;"><p>No hay proyectos formativos registrados.</p></div>
+    } @else {
+      <div class="table-wrap" style="margin-top: 0.75rem;">
+        <table>
+          <thead><tr><th>Código</th><th>Proyecto</th><th>Programa</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (pf of proyectos(); track pf.id) {
+              <tr>
+                <td class="tabular">{{ pf.codigo }}</td>
+                <td>{{ pf.nombre }}</td>
+                <td>{{ pf.programa_nombre || pf.programa }}</td>
+                <td>
+                  <span class="status-tag" [class]="pf.estado === 'ACTIVO' ? 'status-ok' : 'status-warn'">
+                    {{ pf.estado }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (actividadesProyectoResultados().length > 0) {
+      <h2 style="margin-top: 1.5rem;">Actividades de proyecto vinculadas</h2>
+      <div class="table-wrap" style="margin-top: 0.75rem;">
+        <table>
+          <thead><tr><th>Actividad</th><th>Resultado</th><th>Horas planeadas</th></tr></thead>
+          <tbody>
+            @for (apr of actividadesProyectoResultados(); track apr.id) {
+              <tr>
+                <td>{{ apr.actividad_nombre || apr.actividad_proyecto }}</td>
+                <td>{{ apr.resultado_nombre || apr.resultado }}</td>
+                <td class="tabular">{{ apr.horas_planeadas }} h</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (actividadesAprendizaje().length > 0) {
+      <h2 style="margin-top: 1.5rem;">Actividades de aprendizaje</h2>
+      <div class="table-wrap" style="margin-top: 0.75rem;">
+        <table>
+          <thead><tr><th>Resultado</th><th>Actividad</th><th>Horas</th></tr></thead>
+          <tbody>
+            @for (aa of actividadesAprendizaje(); track aa.id) {
+              <tr>
+                <td>{{ aa.resultado_nombre || aa.resultado }}</td>
+                <td>{{ aa.nombre }}</td>
+                <td class="tabular">{{ aa.horas_estimadas }} h</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

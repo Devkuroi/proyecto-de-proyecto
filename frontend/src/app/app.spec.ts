@@ -9,13 +9,14 @@ import { routes } from './app.routes';
 import { ApiService } from './core/api.service';
 import { authInterceptor } from './core/auth.interceptor';
 import { API_BASE, AuthService } from './core/auth.service';
-import { CargaDocenteComponent } from './pages/carga-docente.component';
-import { CatalogoComponent } from './pages/catalogo.component';
-import { DocentesComponent } from './pages/docentes.component';
-import { LoginComponent } from './pages/login.component';
-import { NovedadesComponent } from './pages/novedades.component';
-import { ProgramacionComponent } from './pages/programacion.component';
-import { UsuariosComponent } from './pages/usuarios.component';
+import { CargaDocenteComponent } from './pages/carga-docente/carga-docente.component';
+import { CatalogoComponent } from './pages/catalogo/catalogo.component';
+import { CatalogoProgramasComponent } from './pages/catalogo/catalogo-programas/catalogo-programas.component';
+import { DocentesComponent } from './pages/docentes/docentes.component';
+import { LoginComponent } from './pages/login/login.component';
+import { NovedadesComponent } from './pages/novedades/novedades.component';
+import { ProgramacionComponent } from './pages/programacion/programacion.component';
+import { UsuariosComponent } from './pages/usuarios/usuarios.component';
 
 describe('EducaSync Frontend', () => {
   const mockApi = {
@@ -270,13 +271,19 @@ describe('EducaSync Frontend', () => {
     expect(mockApi.list).toHaveBeenCalledTimes(13);
 
     mockApi.list.mockClear();
-    fixture.componentInstance.formPrograma = {
+    const childDebug = fixture.debugElement.children
+      .flatMap((c) => [c, ...c.children])
+      .find((el) => el.componentInstance instanceof CatalogoProgramasComponent);
+    expect(childDebug).toBeTruthy();
+
+    const subComp = childDebug!.componentInstance as CatalogoProgramasComponent;
+    subComp.formPrograma = {
       codigo: 'P-99',
       nombre: 'Analitica',
       nivel_formacion: 'Tecnólogo',
       duracion_horas: 2200,
     };
-    fixture.componentInstance.crearPrograma();
+    subComp.crearPrograma();
 
     expect(mockApi.create).toHaveBeenCalledWith('programas', expect.objectContaining({ codigo: 'P-99' }));
     expect(mockApi.list).toHaveBeenCalledTimes(1);

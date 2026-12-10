@@ -1,0 +1,163 @@
+@if (canManage()) {
+  <section class="panel">
+    <h2>Crear competencia, resultado y asociaciones curriculares</h2>
+    <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearCompetencia()">
+      <div class="field">
+        <label for="c-cod">Código competencia</label>
+        <input id="c-cod" name="cCod" required [(ngModel)]="formComp.codigo" />
+      </div>
+      <div class="field">
+        <label for="c-nom">Nombre competencia</label>
+        <input id="c-nom" name="cNom" required [(ngModel)]="formComp.nombre" />
+      </div>
+      <div class="actions-row" style="margin-top: 0; align-self: end;">
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">Crear competencia</button>
+      </div>
+    </form>
+
+    <form class="field-grid" style="margin-top: 1.1rem;" (ngSubmit)="crearResultado()">
+      <div class="field">
+        <label for="r-cod">Código resultado</label>
+        <input id="r-cod" name="rCod" required [(ngModel)]="formRes.codigo" />
+      </div>
+      <div class="field">
+        <label for="r-nom">Nombre resultado</label>
+        <input id="r-nom" name="rNom" required [(ngModel)]="formRes.nombre" />
+      </div>
+      <div class="actions-row" style="margin-top: 0; align-self: end;">
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">Crear resultado</button>
+      </div>
+    </form>
+
+    <form class="field-grid" style="margin-top: 1.1rem;" (ngSubmit)="asociarProgramaCompetencia()">
+      <div class="field">
+        <label for="pc-prog">Programa</label>
+        <select id="pc-prog" name="pcProg" required [(ngModel)]="formProgComp.programa">
+          <option value="">Seleccionar programa</option>
+          @for (p of programas(); track p.id) {
+            <option [value]="p.id">{{ p.codigo }} - {{ p.nombre }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="pc-comp">Competencia</label>
+        <select id="pc-comp" name="pcComp" required [(ngModel)]="formProgComp.competencia">
+          <option value="">Seleccionar competencia</option>
+          @for (c of competencias(); track c.id) {
+            <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="pc-ord">Orden</label>
+        <input id="pc-ord" name="pcOrd" type="number" min="1" required [(ngModel)]="formProgComp.orden" />
+      </div>
+      <div class="field">
+        <label for="pc-hor">Horas</label>
+        <input id="pc-hor" name="pcHor" type="number" min="1" required [(ngModel)]="formProgComp.horas" />
+      </div>
+      <div class="actions-row" style="margin-top: 0; align-self: end;">
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">Asociar a programa</button>
+      </div>
+    </form>
+
+    <form class="field-grid" style="margin-top: 1.1rem;" (ngSubmit)="asociarCompetenciaResultado()">
+      <div class="field">
+        <label for="cr-comp">Competencia</label>
+        <select id="cr-comp" name="crComp" required [(ngModel)]="formCompRes.competencia">
+          <option value="">Seleccionar competencia</option>
+          @for (c of competencias(); track c.id) {
+            <option [value]="c.id">{{ c.codigo }} - {{ c.nombre }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="cr-res">Resultado de aprendizaje</label>
+        <select id="cr-res" name="crRes" required [(ngModel)]="formCompRes.resultado">
+          <option value="">Seleccionar resultado</option>
+          @for (r of resultados(); track r.id) {
+            <option [value]="r.id">{{ r.codigo }} - {{ r.nombre }}</option>
+          }
+        </select>
+      </div>
+      <div class="actions-row" style="margin-top: 0; align-self: end;">
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">Asociar resultado</button>
+      </div>
+    </form>
+  </section>
+}
+
+<section class="panel">
+  <h2>Competencias ({{ competencias().length }}) y Resultados ({{ resultados().length }})</h2>
+  <div class="field-grid" style="margin-top: 1rem;">
+    <div>
+      @if (competencias().length === 0) {
+        <div class="state-box"><p>Sin competencias registradas.</p></div>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Código</th><th>Competencia</th></tr></thead>
+            <tbody>
+              @for (c of competencias(); track c.id) {
+                <tr><td class="tabular">{{ c.codigo }}</td><td>{{ c.nombre }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+    <div>
+      @if (resultados().length === 0) {
+        <div class="state-box"><p>Sin resultados registrados.</p></div>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Código</th><th>Resultado de aprendizaje</th></tr></thead>
+            <tbody>
+              @for (r of resultados(); track r.id) {
+                <tr><td class="tabular">{{ r.codigo }}</td><td>{{ r.nombre }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+
+  @if (programaCompetencias().length > 0 || competenciaResultados().length > 0) {
+    <div class="field-grid" style="margin-top: 1.25rem;">
+      @if (programaCompetencias().length > 0) {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Programa</th><th>Competencia</th><th>Orden</th><th>Horas</th></tr></thead>
+            <tbody>
+              @for (pc of programaCompetencias(); track pc.id) {
+                <tr>
+                  <td>{{ pc.programa_nombre || pc.programa }}</td>
+                  <td>{{ pc.competencia_nombre || pc.competencia }}</td>
+                  <td class="tabular">{{ pc.orden }}</td>
+                  <td class="tabular">{{ pc.horas }} h</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if (competenciaResultados().length > 0) {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Competencia</th><th>Resultado</th></tr></thead>
+            <tbody>
+              @for (cr of competenciaResultados(); track cr.id) {
+                <tr>
+                  <td>{{ cr.competencia_nombre || cr.competencia }}</td>
+                  <td>{{ cr.resultado_nombre || cr.resultado }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+</section>

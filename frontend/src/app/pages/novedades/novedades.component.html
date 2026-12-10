@@ -1,0 +1,110 @@
+<header class="module-header">
+  <h1>Novedades y reprogramaciones</h1>
+</header>
+
+@if (feedbackError()) {
+  <div class="alert alert-err" role="alert">{{ feedbackError() }}</div>
+}
+@if (feedbackOk()) {
+  <div class="alert alert-ok" role="status">{{ feedbackOk() }}</div>
+}
+
+<div class="split-workspace">
+  <section class="panel" aria-label="Registrar novedad">
+    <h2>Registrar nueva novedad</h2>
+    <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="registrarNovedad()">
+      <div class="field">
+        <label for="n-ses">Sesión afectada</label>
+        <select id="n-ses" name="nSes" required [(ngModel)]="form.sesion">
+          <option value="">Seleccionar sesión</option>
+          @for (s of sesiones(); track s.id) {
+            <option [value]="s.id">
+              #{{ s.id }} - Ficha {{ s.ficha_numero || s.ficha }} ({{ s.fecha }} {{ s.hora_inicio.slice(0, 5) }})
+            </option>
+          }
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="n-tipo">Tipo de novedad</label>
+        <select id="n-tipo" name="nTipo" [(ngModel)]="form.tipo_novedad">
+          <option value="CANCELACION">Cancelación</option>
+          <option value="CAMBIO_DOCENTE">Cambio de docente</option>
+          <option value="CAMBIO_AMBIENTE">Cambio de ambiente</option>
+          <option value="CAMBIO_HORARIO">Cambio de horario</option>
+          <option value="OTRO">Otro</option>
+        </select>
+      </div>
+
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="n-desc">Descripción detallada</label>
+        <textarea id="n-desc" name="nDesc" required [(ngModel)]="form.descripcion"></textarea>
+      </div>
+
+      @if (auth.canManageSchedule() && form.tipo_novedad === 'CANCELACION') {
+        <label class="check-row">
+          <input type="checkbox" name="aplicarCanc" [(ngModel)]="form.aplicar_cancelacion" />
+          Cancelar la sesión inmediatamente al guardar
+        </label>
+      }
+
+      <div class="actions-row" style="grid-column: 1 / -1; margin-top: 0;">
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+          {{ guardando() ? 'Registrando...' : 'Registrar novedad' }}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" aria-label="Historial de novedades">
+    @if (loading()) {
+      <div class="state-box" role="status"><p>Cargando historial de novedades...</p></div>
+    } @else if (error()) {
+      <div class="state-box" role="alert">
+        <p>{{ error() }}</p>
+        <button type="button" class="btn btn-primary" (click)="cargarTodo()">Reintentar</button>
+      </div>
+    } @else if (novedades().length === 0) {
+      <div class="state-box"><p>Aún no se han registrado novedades sobre las sesiones.</p></div>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Sesión</th>
+              <th>Tipo</th>
+              <th>Descripción</th>
+              <th>Usuario</th>
+              <th>Estado</th>
+              @if (auth.canManageSchedule()) { <th>Acción</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (n of novedades(); track n.id) {
+              <tr>
+                <td class="tabular">{{ n.fecha.slice(0, 16).replace('T', ' ') }}</td>
+                <td class="tabular">#{{ n.sesion }}</td>
+                <td>{{ n.tipo_novedad }}</td>
+                <td>{{ n.descripcion }}</td>
+                <td>{{ n.usuario_nombre || n.usuario }}</td>
+                <td>
+                  <span class="status-tag" [class]="claseEstado(n.estado)">{{ n.estado }}</span>
+                </td>
+                @if (auth.canManageSchedule()) {
+                  <td>
+                    @if (n.estado === 'REGISTRADA') {
+                      <button type="button" class="btn btn-sm" [disabled]="guardando()" (click)="aprobar(n)">
+                        Aprobar
+                      </button>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

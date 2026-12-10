@@ -1,0 +1,80 @@
+<header class="module-header">
+  <h1>Docentes, habilitaciones y disponibilidad</h1>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Gestión de docentes">
+  @for (item of tabsMeta; track item.id) {
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [id]="'dtab-' + item.id"
+      [class.active]="tab() === item.id"
+      [attr.aria-selected]="tab() === item.id"
+      [attr.tabindex]="tab() === item.id ? 0 : -1"
+      [attr.aria-controls]="'dpanel-' + item.id"
+      (click)="tab.set(item.id)"
+      (keydown)="navegarTabs($event, item.id)"
+    >
+      {{ item.label }}
+    </button>
+  }
+</div>
+
+@if (feedbackError()) {
+  <div class="alert alert-err" role="alert">{{ feedbackError() }}</div>
+}
+@if (feedbackOk()) {
+  <div class="alert alert-ok" role="status">{{ feedbackOk() }}</div>
+}
+
+@if (loading()) {
+  <div class="state-box" role="status"><p>Cargando información de docentes...</p></div>
+} @else if (loadError()) {
+  <div class="state-box" role="alert">
+    <p>{{ loadError() }}</p>
+    <button type="button" class="btn btn-primary" (click)="cargarTodo()">Reintentar</button>
+  </div>
+} @else {
+  <div role="tabpanel" [id]="'dpanel-' + tab()" [attr.aria-labelledby]="'dtab-' + tab()">
+    @if (tab() === 'lista') {
+      <app-docentes-lista
+        [docentes]="docentes()"
+        [canManage]="auth.canManageDocentes()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    } @else if (tab() === 'habilitaciones') {
+      <app-docentes-habilitaciones
+        [docentes]="docentes()"
+        [resultados]="resultados()"
+        [habilitaciones]="habilitaciones()"
+        [canManage]="auth.canManageDocentes()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    } @else if (tab() === 'disponibilidad') {
+      <app-docentes-disponibilidad
+        [docentes]="docentes()"
+        [ambientes]="ambientes()"
+        [dispDocentes]="dispDocentes()"
+        [dispAmbientes]="dispAmbientes()"
+        [mapaDocentes]="mapaDocentes()"
+        [mapaAmbientes]="mapaAmbientes()"
+        [canManageDocente]="auth.canManageDisponibilidadDocente()"
+        [canManageAmbiente]="auth.canManageSchedule()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    } @else if (tab() === 'restricciones') {
+      <app-docentes-restricciones
+        [docentes]="docentes()"
+        [restricciones]="restricciones()"
+        [mapaDocentes]="mapaDocentes()"
+        [canManage]="auth.canManageDisponibilidadDocente()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    }
+  </div>
+}

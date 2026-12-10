@@ -1,0 +1,152 @@
+<header class="module-header">
+  <h1>Programación de sesiones y control de cruces</h1>
+  @if (auth.canManageSchedule()) {
+    <button type="button" class="btn btn-primary" (click)="abrirModal()">
+      Programar sesión
+    </button>
+  }
+</header>
+
+<section class="panel" aria-label="Filtros de programación">
+  <form class="field-grid" (ngSubmit)="cargarSesiones()">
+    <div class="field">
+      <label for="f-ficha">Ficha</label>
+      <select id="f-ficha" name="ficha" [(ngModel)]="filtroFicha">
+        <option value="">Todas las fichas</option>
+        @for (f of fichas(); track f.id) {
+          <option [value]="f.id">{{ f.numero_ficha }} ({{ f.jornada }})</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="f-ambiente">Ambiente</label>
+      <select id="f-ambiente" name="ambiente" [(ngModel)]="filtroAmbiente">
+        <option value="">Todos los ambientes</option>
+        @for (a of ambientes(); track a.id) {
+          <option [value]="a.id">{{ a.codigo }} - {{ a.nombre }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="f-docente">Docente</label>
+      <select id="f-docente" name="docente" [(ngModel)]="filtroDocente">
+        <option value="">Todos los docentes</option>
+        @for (d of docentes(); track d.id) {
+          <option [value]="d.id">{{ d.nombres }} {{ d.apellidos }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="f-desde">Desde</label>
+      <input id="f-desde" name="desde" type="date" [(ngModel)]="filtroDesde" />
+    </div>
+
+    <div class="field">
+      <label for="f-hasta">Hasta</label>
+      <input id="f-hasta" name="hasta" type="date" [(ngModel)]="filtroHasta" />
+    </div>
+
+    <div class="actions-row" style="margin-top: 0; align-self: end;">
+      <button type="submit" class="btn btn-primary">Filtrar</button>
+      <button type="button" class="btn" (click)="limpiarFiltros()">Limpiar</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel" aria-label="Listado de sesiones programadas">
+  @if (loading()) {
+    <div class="state-box" role="status">
+      <p>Cargando sesiones programadas...</p>
+    </div>
+  } @else if (error()) {
+    <div class="state-box" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="btn btn-primary" (click)="cargarTodo()">Reintentar</button>
+    </div>
+  } @else if (sesiones().length === 0) {
+    <div class="state-box">
+      @if (filtrosAplicados()) {
+        <p>Ninguna sesión coincide con los filtros aplicados.</p>
+        <button type="button" class="btn btn-primary" (click)="limpiarFiltros()">
+          Limpiar filtros
+        </button>
+      } @else {
+        <p>Aún no hay sesiones programadas en el sistema.</p>
+        @if (auth.canManageSchedule()) {
+          <button type="button" class="btn btn-primary" (click)="abrirModal()">
+            Programar primera sesión
+          </button>
+        }
+      }
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha y horario</th>
+            <th>Ficha</th>
+            <th>Ambiente</th>
+            <th>Docentes</th>
+            <th>Resultados</th>
+            <th>Duración</th>
+            <th>Estado</th>
+            @if (auth.canManageSchedule()) {
+              <th>Acción</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of sesiones(); track s.id) {
+            <tr>
+              <td class="tabular">
+                <strong>{{ s.fecha }}</strong><br />
+                {{ s.hora_inicio.slice(0, 5) }} a {{ s.hora_fin.slice(0, 5) }} ({{ s.jornada }})
+              </td>
+              <td class="tabular">{{ s.ficha_numero || s.ficha }}</td>
+              <td>{{ s.ambiente_nombre || s.ambiente }}</td>
+              <td>
+                @for (d of s.docentes; track d.docente) {
+                  <div>{{ d.docente_nombre || d.docente }} ({{ d.horas_asignadas }} h)</div>
+                }
+              </td>
+              <td>
+                @for (r of s.resultados; track r.resultado) {
+                  <div>{{ r.resultado_nombre || r.resultado }} ({{ r.horas_asignadas }} h)</div>
+                }
+              </td>
+              <td class="tabular">{{ s.duracion_horas }} h</td>
+              <td>
+                <span class="status-tag" [class]="claseEstado(s.estado)">
+                  {{ s.estado }}
+                </span>
+              </td>
+              @if (auth.canManageSchedule()) {
+                <td>
+                  <button type="button" class="btn btn-sm" (click)="abrirModal(s)">
+                    Editar
+                  </button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (modalAbierto()) {
+  <app-sesion-modal
+    [sesion]="sesionEditando()"
+    [fichas]="fichas()"
+    [ambientes]="ambientes()"
+    [docentes]="docentes()"
+    [resultados]="resultados()"
+    (cerrar)="cerrarModal()"
+    (guardado)="onSesionGuardada()"
+  />
+}

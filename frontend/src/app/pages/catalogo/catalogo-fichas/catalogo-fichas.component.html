@@ -1,0 +1,68 @@
+<div [class.split-workspace]="canManage()">
+  @if (canManage()) {
+    <section class="panel">
+      <h2>Crear ficha de formación</h2>
+      <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearFicha()">
+        <div class="field">
+          <label for="fi-num">Número de ficha</label>
+          <input id="fi-num" name="fiNum" required [(ngModel)]="formFicha.numero_ficha" />
+        </div>
+        <div class="field">
+          <label for="fi-prog">Programa</label>
+          <select id="fi-prog" name="fiProg" required [(ngModel)]="formFicha.programa">
+            <option value="">Seleccionar programa</option>
+            @for (p of programas(); track p.id) {
+              <option [value]="p.id">{{ p.codigo }} - {{ p.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="fi-jor">Jornada</label>
+          <select id="fi-jor" name="fiJor" [(ngModel)]="formFicha.jornada">
+            <option value="MANANA">Mañana</option>
+            <option value="TARDE">Tarde</option>
+            <option value="NOCHE">Noche</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fi-apr">Aprendices</label>
+          <input id="fi-apr" name="fiApr" type="number" min="1" required [(ngModel)]="formFicha.numero_aprendices" />
+        </div>
+        <div class="field">
+          <label for="fi-ini">Fecha inicio</label>
+          <input id="fi-ini" name="fiIni" type="date" required [(ngModel)]="formFicha.fecha_inicio" />
+        </div>
+        <div class="field">
+          <label for="fi-fin">Fecha fin</label>
+          <input id="fi-fin" name="fiFin" type="date" required [(ngModel)]="formFicha.fecha_fin" />
+        </div>
+        <div class="actions-row" style="margin-top: 0;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar ficha</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <section class="panel">
+    @if (fichas().length === 0) {
+      <div class="state-box"><p>No hay fichas registradas.</p></div>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Ficha</th><th>Programa</th><th>Jornada</th><th>Aprendices</th><th>Vigencia</th></tr></thead>
+          <tbody>
+            @for (f of fichas(); track f.id) {
+              <tr>
+                <td class="tabular"><strong>{{ f.numero_ficha }}</strong></td>
+                <td>{{ f.programa_nombre || f.programa }}</td>
+                <td>{{ f.jornada }}</td>
+                <td class="tabular">{{ f.numero_aprendices }}</td>
+                <td class="tabular">{{ f.fecha_inicio }} a {{ f.fecha_fin }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

@@ -1,0 +1,130 @@
+@if (canManageDocente() || canManageAmbiente()) {
+  <section class="panel">
+    @if (canManageDocente()) {
+      <h2>Disponibilidad semanal de docentes</h2>
+      <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearDispDocente()">
+        <div class="field">
+          <label for="dd-doc">Docente</label>
+          <select id="dd-doc" name="ddDoc" required [(ngModel)]="formDispDoc.docente">
+            <option value="">Seleccionar docente</option>
+            @for (d of docentes(); track d.id) {
+              <option [value]="d.id">{{ d.nombres }} {{ d.apellidos }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="dd-dia">Día</label>
+          <select id="dd-dia" name="ddDia" [(ngModel)]="formDispDoc.dia_semana">
+            @for (dia of diasSemana; track dia.valor) {
+              <option [value]="dia.valor">{{ dia.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="dd-jor">Jornada</label>
+          <select id="dd-jor" name="ddJor" [(ngModel)]="formDispDoc.jornada">
+            <option value="MANANA">Mañana</option>
+            <option value="TARDE">Tarde</option>
+            <option value="NOCHE">Noche</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dd-ini">Hora inicio</label>
+          <input id="dd-ini" name="ddIni" type="time" required [(ngModel)]="formDispDoc.hora_inicio" />
+        </div>
+        <div class="field">
+          <label for="dd-fin">Hora fin</label>
+          <input id="dd-fin" name="ddFin" type="time" required [(ngModel)]="formDispDoc.hora_fin" />
+        </div>
+        <div class="actions-row" style="margin-top: 0; align-self: end;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar franja docente</button>
+        </div>
+      </form>
+    }
+
+    @if (canManageAmbiente()) {
+      <h2 style="margin-top: 1.5rem;">Disponibilidad semanal de ambientes</h2>
+      <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearDispAmbiente()">
+        <div class="field">
+          <label for="da-amb">Ambiente</label>
+          <select id="da-amb" name="daAmb" required [(ngModel)]="formDispAmb.ambiente">
+            <option value="">Seleccionar ambiente</option>
+            @for (a of ambientes(); track a.id) {
+              <option [value]="a.id">{{ a.codigo }} - {{ a.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="da-dia">Día</label>
+          <select id="da-dia" name="daDia" [(ngModel)]="formDispAmb.dia_semana">
+            @for (dia of diasSemana; track dia.valor) {
+              <option [value]="dia.valor">{{ dia.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="da-jor">Jornada</label>
+          <select id="da-jor" name="daJor" [(ngModel)]="formDispAmb.jornada">
+            <option value="MANANA">Mañana</option>
+            <option value="TARDE">Tarde</option>
+            <option value="NOCHE">Noche</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="da-ini">Hora inicio</label>
+          <input id="da-ini" name="daIni" type="time" required [(ngModel)]="formDispAmb.hora_inicio" />
+        </div>
+        <div class="field">
+          <label for="da-fin">Hora fin</label>
+          <input id="da-fin" name="daFin" type="time" required [(ngModel)]="formDispAmb.hora_fin" />
+        </div>
+        <div class="actions-row" style="margin-top: 0; align-self: end;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar franja ambiente</button>
+        </div>
+      </form>
+    }
+  </section>
+}
+
+<section class="panel">
+  @if (dispDocentes().length === 0 && dispAmbientes().length === 0) {
+    <div class="state-box"><p>No hay franjas horarias registradas todavía.</p></div>
+  } @else {
+    <div class="field-grid">
+      @if (dispDocentes().length > 0) {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Docente</th><th>Día</th><th>Jornada</th><th>Horario</th></tr></thead>
+            <tbody>
+              @for (dd of dispDocentes(); track dd.id) {
+                <tr>
+                  <td>{{ nombreDocente(dd.docente) }}</td>
+                  <td>{{ nombreDia(dd.dia_semana) }}</td>
+                  <td>{{ dd.jornada }}</td>
+                  <td class="tabular">{{ dd.hora_inicio.slice(0, 5) }} - {{ dd.hora_fin.slice(0, 5) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if (dispAmbientes().length > 0) {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Ambiente</th><th>Día</th><th>Jornada</th><th>Horario</th></tr></thead>
+            <tbody>
+              @for (da of dispAmbientes(); track da.id) {
+                <tr>
+                  <td>{{ nombreAmbiente(da.ambiente) }}</td>
+                  <td>{{ nombreDia(da.dia_semana) }}</td>
+                  <td>{{ da.jornada }}</td>
+                  <td class="tabular">{{ da.hora_inicio.slice(0, 5) }} - {{ da.hora_fin.slice(0, 5) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+</section>

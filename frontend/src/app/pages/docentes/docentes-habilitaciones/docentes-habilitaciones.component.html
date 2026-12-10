@@ -1,0 +1,53 @@
+@if (canManage()) {
+  <section class="panel">
+    <h2>Autorizar resultado a docente</h2>
+    <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearHabilitacion()">
+      <div class="field">
+        <label for="h-doc">Docente</label>
+        <select id="h-doc" name="hDoc" required [(ngModel)]="formHab.docente">
+          <option value="">Seleccionar docente</option>
+          @for (d of docentes(); track d.id) {
+            <option [value]="d.id">{{ d.nombres }} {{ d.apellidos }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="h-res">Resultado de aprendizaje</label>
+        <select id="h-res" name="hRes" required [(ngModel)]="formHab.resultado">
+          <option value="">Seleccionar resultado</option>
+          @for (r of resultados(); track r.id) {
+            <option [value]="r.id">{{ r.codigo }} - {{ r.nombre }}</option>
+          }
+        </select>
+      </div>
+      <div class="actions-row" style="margin-top: 0; align-self: end;">
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">Autorizar</button>
+      </div>
+    </form>
+  </section>
+}
+
+<section class="panel">
+  @if (habilitaciones().length === 0) {
+    <div class="state-box"><p>Sin habilitaciones registradas.</p></div>
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Docente</th><th>Resultado</th><th>Estado</th></tr></thead>
+        <tbody>
+          @for (h of habilitaciones(); track h.id) {
+            <tr>
+              <td>{{ h.docente_nombre || h.docente }}</td>
+              <td>{{ h.resultado_nombre || h.resultado }}</td>
+              <td>
+                <span class="status-tag" [class]="h.autorizado ? 'status-ok' : 'status-err'">
+                  {{ h.autorizado ? 'Autorizado' : 'No autorizado' }}
+                </span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

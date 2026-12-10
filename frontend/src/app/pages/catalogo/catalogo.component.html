@@ -1,0 +1,89 @@
+<header class="module-header">
+  <h1>Catálogo curricular, ambientes y fichas</h1>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Secciones del catálogo">
+  @for (item of tabsMeta; track item.id) {
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [id]="'tab-' + item.id"
+      [class.active]="tab() === item.id"
+      [attr.aria-selected]="tab() === item.id"
+      [attr.tabindex]="tab() === item.id ? 0 : -1"
+      [attr.aria-controls]="'panel-' + item.id"
+      (click)="tab.set(item.id)"
+      (keydown)="navegarTabs($event, item.id)"
+    >
+      {{ item.label }}
+    </button>
+  }
+</div>
+
+@if (feedbackError()) {
+  <div class="alert alert-err" role="alert">{{ feedbackError() }}</div>
+}
+@if (feedbackOk()) {
+  <div class="alert alert-ok" role="status">{{ feedbackOk() }}</div>
+}
+
+@if (loading()) {
+  <div class="state-box" role="status"><p>Cargando catálogos académicos...</p></div>
+} @else if (loadError()) {
+  <div class="state-box" role="alert">
+    <p>{{ loadError() }}</p>
+    <button type="button" class="btn btn-primary" (click)="cargarTodo()">Reintentar</button>
+  </div>
+} @else {
+  <div role="tabpanel" [id]="'panel-' + tab()" [attr.aria-labelledby]="'tab-' + tab()">
+    @if (tab() === 'programas') {
+      <app-catalogo-programas
+        [programas]="programas()"
+        [canManage]="auth.canManageCatalog()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    } @else if (tab() === 'curriculo') {
+      <app-catalogo-curriculo
+        [programas]="programas()"
+        [competencias]="competencias()"
+        [resultados]="resultados()"
+        [programaCompetencias]="programaCompetencias()"
+        [competenciaResultados]="competenciaResultados()"
+        [canManage]="auth.canManageCatalog()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    } @else if (tab() === 'proyectos') {
+      <app-catalogo-proyectos
+        [programas]="programas()"
+        [resultados]="resultados()"
+        [proyectos]="proyectos()"
+        [actividadesProyecto]="actividadesProyecto()"
+        [actividadesProyectoResultados]="actividadesProyectoResultados()"
+        [actividadesAprendizaje]="actividadesAprendizaje()"
+        [canManage]="auth.canManageCatalog()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    } @else if (tab() === 'ambientes') {
+      <app-catalogo-ambientes
+        [departamentos]="departamentos()"
+        [municipios]="municipios()"
+        [ambientes]="ambientes()"
+        [canManage]="auth.canManageCatalog()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    } @else if (tab() === 'fichas') {
+      <app-catalogo-fichas
+        [programas]="programas()"
+        [fichas]="fichas()"
+        [canManage]="auth.canManageCatalog()"
+        (recursoCambiado)="recargarRecurso($event)"
+        (notificar)="mostrarFeedback($event)"
+      />
+    }
+  </div>
+}
