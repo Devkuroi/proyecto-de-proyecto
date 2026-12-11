@@ -37,7 +37,7 @@ from .models import (
     TipoNovedad,
 )
 from .permissions import ROLES_PROGRAMACION, obtener_rol
-from .services import guardar_sesion
+from .services import guardar_sesion, sincronizar_docente_desde_usuario
 
 
 class ProgramaSerializer(serializers.ModelSerializer):
@@ -125,6 +125,9 @@ class MunicipioSerializer(serializers.ModelSerializer):
 
 class AmbienteSerializer(serializers.ModelSerializer):
     municipio_nombre = serializers.CharField(source="municipio.nombre", read_only=True)
+    departamento_nombre = serializers.CharField(
+        source="municipio.departamento.nombre", read_only=True
+    )
 
     class Meta:
         model = Ambiente
@@ -418,6 +421,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
         user = User.objects.create_user(password=password, **validated_data)
         perfil, _ = PerfilUsuario.objects.update_or_create(usuario=user, defaults={"rol": rol})
         user.perfil = perfil
+        sincronizar_docente_desde_usuario(user, rol)
         return user
 
     @transaction.atomic
@@ -434,6 +438,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
                 usuario=instance, defaults={"rol": rol}
             )
             instance.perfil = perfil
+        sincronizar_docente_desde_usuario(instance, obtener_rol(instance))
         request = self.context.get("request")
         cambio_clave_ajena = bool(password) and (not request or request.user.id != instance.id)
         if not instance.is_active or cambio_clave_ajena:

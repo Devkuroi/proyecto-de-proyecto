@@ -27,13 +27,13 @@ export class App {
     { path: '/programacion', label: 'Programación y cruces' },
     { path: '/carga-docente', label: 'Carga docente' },
     { path: '/catalogo', label: 'Catálogo curricular' },
-    { path: '/docentes', label: 'Docentes y disponibilidad' },
+    { path: '/docentes', label: 'Habilitaciones y disponibilidad' },
     { path: '/novedades', label: 'Novedades' },
   ];
 
   readonly navItems = computed(() =>
     this.auth.isAdmin()
-      ? [...this.baseNavItems, { path: '/usuarios', label: 'Usuarios' }]
+      ? [...this.baseNavItems, { path: '/usuarios', label: 'Gestión de usuarios' }]
       : this.baseNavItems
   );
 

@@ -20,7 +20,7 @@ import { UsuariosComponent } from './pages/usuarios/usuarios.component';
 
 describe('EducaSync Frontend', () => {
   const mockApi = {
-    list: vi.fn(() => of([] as unknown[])),
+    list: vi.fn((_recurso?: string) => of([] as unknown[])),
     create: vi.fn(() => of({})),
     update: vi.fn(() => of({})),
     remove: vi.fn(() => of(void 0)),
@@ -52,7 +52,7 @@ describe('EducaSync Frontend', () => {
     }).compileComponents();
   });
 
-  it('crea la aplicacion con las 5 rutas base y agrega Usuarios para ADMIN', () => {
+  it('crea la aplicacion con las 5 rutas base y agrega Gestion de usuarios para ADMIN', () => {
     const fixture = TestBed.createComponent(App);
     expect(fixture.componentInstance).toBeTruthy();
     expect(fixture.componentInstance.navItems().length).toBe(5);
@@ -113,7 +113,7 @@ describe('EducaSync Frontend', () => {
     const doc = TestBed.createComponent(DocentesComponent);
     doc.detectChanges();
     const docTabs = doc.nativeElement.querySelectorAll('[role="tab"]');
-    expect(docTabs.length).toBe(4);
+    expect(docTabs.length).toBe(3);
     expect(docTabs[0].getAttribute('aria-selected')).toBe('true');
   });
 
@@ -121,7 +121,7 @@ describe('EducaSync Frontend', () => {
     const carga = TestBed.createComponent(CargaDocenteComponent);
     carga.detectChanges();
     expect(carga.nativeElement.textContent).toContain('No hay docentes registrados');
-    expect(carga.nativeElement.textContent).toContain('Registrar docentes');
+    expect(carga.nativeElement.textContent).toContain('Gestionar usuarios y docentes');
 
     const nov = TestBed.createComponent(NovedadesComponent);
     nov.detectChanges();
@@ -174,6 +174,9 @@ describe('EducaSync Frontend', () => {
   });
 
   it('renderiza la sección de gestión de usuarios y permite editar un usuario', async () => {
+    const auth = TestBed.inject(AuthService);
+    auth.user.set({ user_id: 1, username: 'admin', rol: 'ADMIN' });
+
     const usuarioEjemplo = {
       id: 7,
       username: 'coord1',
@@ -184,7 +187,9 @@ describe('EducaSync Frontend', () => {
       is_active: true,
       is_superuser: false,
     };
-    mockApi.list.mockReturnValueOnce(of([usuarioEjemplo]));
+    mockApi.list.mockImplementation((recurso?: string) =>
+      of(recurso === 'usuarios' ? [usuarioEjemplo] : [])
+    );
 
     const fixture = TestBed.createComponent(UsuariosComponent);
     fixture.detectChanges();

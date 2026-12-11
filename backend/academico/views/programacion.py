@@ -1,7 +1,5 @@
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from ..models import EstadoSesion, Ficha, NovedadProgramacion, ProgramacionSesion
@@ -9,7 +7,6 @@ from ..permissions import (
     ROLES_CURRICULAR,
     ROLES_PROGRAMACION,
     LecturaAutenticadaEscrituraPorRol,
-    obtener_rol,
 )
 from ..serializers import (
     FichaSerializer,
@@ -77,17 +74,8 @@ class ProgramacionSesionViewSet(viewsets.ModelViewSet):
 class NovedadProgramacionViewSet(viewsets.ModelViewSet):
     queryset = NovedadProgramacion.objects.select_related("sesion", "usuario")
     serializer_class = NovedadProgramacionSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [LecturaAutenticadaEscrituraPorRol]
+    roles_escritura = ROLES_PROGRAMACION
 
     def get_queryset(self):
         return filtrar_id(super().get_queryset(), self.request, "sesion", "sesion_id")
-
-    def perform_update(self, serializer):
-        if obtener_rol(self.request.user) not in ROLES_PROGRAMACION:
-            raise PermissionDenied("Solo coordinacion o jefatura puede aprobar o actualizar novedades.")
-        serializer.save()
-
-    def perform_destroy(self, instance):
-        if obtener_rol(self.request.user) not in ROLES_PROGRAMACION:
-            raise PermissionDenied("Solo coordinacion o jefatura puede eliminar novedades.")
-        instance.delete()

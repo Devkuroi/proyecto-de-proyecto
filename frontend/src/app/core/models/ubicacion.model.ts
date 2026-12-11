@@ -18,6 +18,7 @@ export interface Ambiente {
   id: number;
   municipio: number;
   municipio_nombre?: string;
+  departamento_nombre?: string;
   codigo: string;
   nombre: string;
   tipo: TipoAmbiente;

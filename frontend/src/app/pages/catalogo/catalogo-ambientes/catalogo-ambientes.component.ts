@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, extractErrorMessage } from '../../../core/api.service';
 import { Ambiente, Departamento, Municipio } from '../../../core/models';
@@ -23,49 +31,47 @@ export class CatalogoAmbientesComponent {
   readonly notificar = output<FeedbackEvento>();
 
   readonly guardando = signal(false);
+  readonly departamentoSeleccionado = signal('');
 
-  formDepto = { codigo: '', nombre: '' };
-  formMun = { departamento: '', codigo: '', nombre: '' };
+  readonly municipiosFiltrados = computed(() => {
+    const deptoId = Number(this.departamentoSeleccionado());
+    if (!deptoId) return [];
+    return this.municipios().filter((m) => m.departamento === deptoId);
+  });
+
   formAmbiente = { municipio: '', codigo: '', nombre: '', tipo: 'AULA', capacidad_aprendices: 30 };
 
-  private enviar<T>(recurso: string, payload: unknown, mensajeOk: string, onReset: () => void): void {
-    if (this.guardando()) return;
-    this.guardando.set(true);
-    this.api.create<T>(recurso, payload).subscribe({
-      next: () => {
-        this.guardando.set(false);
-        onReset();
-        this.notificar.emit({ tipo: 'ok', mensaje: mensajeOk });
-        this.recursoCambiado.emit(recurso);
-      },
-      error: (err) => {
-        this.guardando.set(false);
-        this.notificar.emit({ tipo: 'err', mensaje: extractErrorMessage(err) });
-      },
-    });
-  }
-
-  crearDepartamento(): void {
-    this.enviar<Departamento>('departamentos', this.formDepto, 'Departamento registrado.', () => {
-      this.formDepto = { codigo: '', nombre: '' };
-    });
-  }
-
-  crearMunicipio(): void {
-    this.enviar<Municipio>(
-      'municipios',
-      { ...this.formMun, departamento: Number(this.formMun.departamento) },
-      'Municipio registrado.',
-      () => (this.formMun = { departamento: '', codigo: '', nombre: '' })
-    );
+  onDepartamentoChange(deptoId: string): void {
+    this.departamentoSeleccionado.set(deptoId);
+    this.formAmbiente.municipio = '';
   }
 
   crearAmbiente(): void {
-    this.enviar<Ambiente>(
-      'ambientes',
-      { ...this.formAmbiente, municipio: Number(this.formAmbiente.municipio) },
-      'Ambiente registrado.',
-      () => (this.formAmbiente = { municipio: '', codigo: '', nombre: '', tipo: 'AULA', capacidad_aprendices: 30 })
-    );
+    if (this.guardando()) return;
+    this.guardando.set(true);
+    this.api
+      .create<Ambiente>('ambientes', {
+        ...this.formAmbiente,
+        municipio: Number(this.formAmbiente.municipio),
+      })
+      .subscribe({
+        next: () => {
+          this.guardando.set(false);
+          this.departamentoSeleccionado.set('');
+          this.formAmbiente = {
+            municipio: '',
+            codigo: '',
+            nombre: '',
+            tipo: 'AULA',
+            capacidad_aprendices: 30,
+          };
+          this.notificar.emit({ tipo: 'ok', mensaje: 'Ambiente registrado.' });
+          this.recursoCambiado.emit('ambientes');
+        },
+        error: (err) => {
+          this.guardando.set(false);
+          this.notificar.emit({ tipo: 'err', mensaje: extractErrorMessage(err) });
+        },
+      });
   }
 }

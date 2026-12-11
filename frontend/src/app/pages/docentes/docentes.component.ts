@@ -23,16 +23,14 @@ import { moverTabConTeclado } from '../../core/tab-navigation';
 import { FeedbackEvento } from '../catalogo/catalogo-programas/catalogo-programas.component';
 import { DocentesDisponibilidadComponent } from './docentes-disponibilidad/docentes-disponibilidad.component';
 import { DocentesHabilitacionesComponent } from './docentes-habilitaciones/docentes-habilitaciones.component';
-import { DocentesListaComponent } from './docentes-lista/docentes-lista.component';
 import { DocentesRestriccionesComponent } from './docentes-restricciones/docentes-restricciones.component';
 
-type TabDocentes = 'lista' | 'habilitaciones' | 'disponibilidad' | 'restricciones';
+type TabDocentes = 'habilitaciones' | 'disponibilidad' | 'restricciones';
 
 @Component({
   selector: 'app-docentes',
   standalone: true,
   imports: [
-    DocentesListaComponent,
     DocentesHabilitacionesComponent,
     DocentesDisponibilidadComponent,
     DocentesRestriccionesComponent,
@@ -45,13 +43,12 @@ export class DocentesComponent implements OnInit {
   readonly auth = inject(AuthService);
 
   readonly tabsMeta: readonly { id: TabDocentes; label: string }[] = [
-    { id: 'lista', label: 'Docentes' },
     { id: 'habilitaciones', label: 'Habilitación de resultados' },
     { id: 'disponibilidad', label: 'Disponibilidad horaria' },
     { id: 'restricciones', label: 'Restricciones horarias' },
   ];
 
-  readonly tab = signal<TabDocentes>('lista');
+  readonly tab = signal<TabDocentes>('habilitaciones');
   readonly loading = signal(true);
   readonly loadError = signal('');
   readonly feedbackOk = signal('');
@@ -73,7 +70,6 @@ export class DocentesComponent implements OnInit {
   );
 
   private readonly destinosPorRecurso: Record<string, WritableSignal<unknown[]>> = {
-    docentes: this.docentes as WritableSignal<unknown[]>,
     'docente-resultados': this.habilitaciones as WritableSignal<unknown[]>,
     'disponibilidades-docente': this.dispDocentes as WritableSignal<unknown[]>,
     'disponibilidades-ambiente': this.dispAmbientes as WritableSignal<unknown[]>,

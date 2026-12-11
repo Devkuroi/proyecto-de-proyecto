@@ -1,8 +1,13 @@
 from datetime import date
 from decimal import Decimal
+import io
+import json
+from unittest.mock import patch
+from urllib.error import URLError
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
@@ -294,23 +299,37 @@ class EducaSyncAPITests(APITestCase):
         s1 = self.client.post("/api/sesiones/", self._payload_sesion(), format="json")
         self.assertEqual(s1.status_code, status.HTTP_201_CREATED)
 
-        # Docente cannot create sessions directly, but can propose a novedad
+        # Docente no puede crear sesiones ni registrar novedades
         self.client.force_authenticate(user=self.docente_user)
         forbidden = self.client.post(
             "/api/sesiones/", self._payload_sesion(fecha="2026-10-08"), format="json"
         )
         self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
 
+        prop_docente = self.client.post(
+            "/api/novedades/",
+            {
+                "sesion": s1.data["id"],
+                "tipo_novedad": "CAMBIO_HORARIO",
+                "descripcion": "Intento de novedad por docente",
+            },
+        )
+        self.assertEqual(prop_docente.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Programador academico si puede registrar novedades
+        programador = User.objects.create_user(username="prog1", password="PasswordSegura9!")
+        PerfilUsuario.objects.create(usuario=programador, rol=RolUsuario.PROGRAMADOR)
+        self.client.force_authenticate(user=programador)
         prop = self.client.post(
             "/api/novedades/",
             {
                 "sesion": s1.data["id"],
                 "tipo_novedad": "CAMBIO_HORARIO",
-                "descripcion": "Solicito mover sesion por incapacidad",
+                "descripcion": "Reprogramacion registrada por programador",
             },
         )
         self.assertEqual(prop.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(prop.data["usuario"], self.docente_user.id)
+        self.assertEqual(prop.data["usuario"], programador.id)
 
         # Admin cancels session via novedad with aplicar_cancelacion=True
         self.client.force_authenticate(user=self.admin)
@@ -435,8 +454,44 @@ class EducaSyncAPITests(APITestCase):
         s1 = self.client.post("/api/sesiones/", self._payload_sesion(), format="json")
         self.assertEqual(s1.status_code, status.HTTP_201_CREATED)
 
-        # Docente crea su propia restriccion pero no puede reasignarla por PATCH a otro docente
+        # Docente no puede registrar restricciones ni reasignar disponibilidad a otro docente
         self.client.force_authenticate(user=self.docente_user)
+        rest_forbidden = self.client.post(
+            "/api/restricciones-docente/",
+            {
+                "docente": self.docente.id,
+                "fecha_inicio": "2026-10-12",
+                "fecha_fin": "2026-10-12",
+                "motivo": "Cita medica",
+            },
+            format="json",
+        )
+        self.assertEqual(rest_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        disp = self.client.post(
+            "/api/disponibilidades-docente/",
+            {
+                "docente": self.docente.id,
+                "dia_semana": 1,
+                "jornada": Jornada.MANANA,
+                "hora_inicio": "07:00",
+                "hora_fin": "12:00",
+                "disponible": True,
+            },
+            format="json",
+        )
+        self.assertEqual(disp.status_code, status.HTTP_201_CREATED)
+        hijack = self.client.patch(
+            f"/api/disponibilidades-docente/{disp.data['id']}/",
+            {"docente": self.docente2.id},
+            format="json",
+        )
+        self.assertEqual(hijack.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Programador academico si puede registrar restricciones
+        programador = User.objects.create_user(username="prog_rest", password="PasswordSegura9!")
+        PerfilUsuario.objects.create(usuario=programador, rol=RolUsuario.PROGRAMADOR)
+        self.client.force_authenticate(user=programador)
         rest = self.client.post(
             "/api/restricciones-docente/",
             {
@@ -448,14 +503,8 @@ class EducaSyncAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(rest.status_code, status.HTTP_201_CREATED)
-        hijack = self.client.patch(
-            f"/api/restricciones-docente/{rest.data['id']}/",
-            {"docente": self.docente2.id},
-            format="json",
-        )
-        self.assertEqual(hijack.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Decanatura no puede cancelar sesiones mediante novedades ni borrar historial, ni vincular User a Docente
+        # Decanatura no puede registrar novedades ni vincular User a Docente
         decanatura = User.objects.create_user(username="decano1", password="PasswordSegura9!")
         PerfilUsuario.objects.create(usuario=decanatura, rol=RolUsuario.DECANATURA)
         self.client.force_authenticate(user=decanatura)
@@ -470,13 +519,7 @@ class EducaSyncAPITests(APITestCase):
             },
             format="json",
         )
-        self.assertEqual(nov.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(nov.data["estado"], "REGISTRADA")
-        sesion_actual = self.client.get(f"/api/sesiones/{s1.data['id']}/")
-        self.assertEqual(sesion_actual.data["estado"], EstadoSesion.PROGRAMADA)
-
-        del_nov = self.client.delete(f"/api/novedades/{nov.data['id']}/")
-        self.assertEqual(del_nov.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(nov.status_code, status.HTTP_403_FORBIDDEN)
 
         link_user = self.client.patch(
             f"/api/docentes/{self.docente2.id}/",
@@ -527,3 +570,83 @@ class EducaSyncAPITests(APITestCase):
             for _ in range(11)
         ]
         self.assertEqual(codigos[-1], status.HTTP_429_TOO_MANY_REQUESTS)
+
+    @override_settings(AUTOSYNC_UBICACIONES=True)
+    def test_autocarga_departamentos_y_municipios_desde_api_externa(self):
+        deptos_api = [
+            {"id": 2, "name": "Antioquia"},
+            {"id": 31, "name": "Valle del Cauca"},  # Ya existe en setUp
+        ]
+        muns_api = [
+            {"id": 100, "name": "Medellín", "departmentId": 2},
+            {"id": 101, "name": "Bello", "departmentId": 2},
+            {"id": 200, "name": "Cali", "departmentId": 31},  # Ya existe en setUp
+            {"id": 201, "name": "Palmira", "departmentId": 31},
+        ]
+
+        def fake_urlopen(req, timeout=15):
+            data = deptos_api if req.full_url.endswith("/Department") else muns_api
+            return io.BytesIO(json.dumps(data).encode("utf-8"))
+
+        with patch("academico.services.urlopen", side_effect=fake_urlopen):
+            res_dep = self.client.get("/api/departamentos/")
+            self.assertEqual(res_dep.status_code, status.HTTP_200_OK)
+            self.assertEqual(len(res_dep.data), 2)
+
+            res_mun = self.client.get("/api/municipios/")
+            self.assertEqual(res_mun.status_code, status.HTTP_200_OK)
+            self.assertEqual(len(res_mun.data), 4)
+            self.assertTrue(Municipio.objects.filter(nombre="Medellín").exists())
+            self.assertEqual(Municipio.objects.filter(nombre="Cali").count(), 1)
+
+        # Si falla la API externa, el GET no rompe y devuelve lo que ya hay en BD
+        with patch("academico.services.urlopen", side_effect=URLError("sin red")):
+            res_err = self.client.get("/api/departamentos/")
+            self.assertEqual(res_err.status_code, status.HTTP_200_OK)
+            self.assertEqual(len(res_err.data), 2)
+
+    def test_docentes_se_sincronizan_desde_gestion_de_usuarios(self):
+        # 1. Crear usuario con rol DOCENTE crea el registro Docente automáticamente
+        res = self.client.post(
+            "/api/usuarios/",
+            {
+                "username": "docente_nuevo",
+                "first_name": "Laura",
+                "last_name": "Pardo",
+                "email": "laura.pardo@educasync.edu.co",
+                "rol": RolUsuario.DOCENTE,
+                "password": "ClaveSegura2026!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        user_id = res.data["id"]
+        docente = Docente.objects.get(usuario_id=user_id)
+        self.assertEqual(docente.nombres, "Laura")
+        self.assertEqual(docente.apellidos, "Pardo")
+        self.assertEqual(docente.estado, "ACTIVO")
+
+        # 2. Actualizar/desactivar usuario actualiza el docente asociado
+        res_upd = self.client.patch(
+            f"/api/usuarios/{user_id}/",
+            {"first_name": "Laura Maria", "is_active": False},
+            format="json",
+        )
+        self.assertEqual(res_upd.status_code, status.HTTP_200_OK)
+        docente.refresh_from_db()
+        self.assertEqual(docente.nombres, "Laura Maria")
+        self.assertEqual(docente.estado, "INACTIVO")
+
+        # 3. Usuario DOCENTE previo sin registro Docente se carga al listar /api/docentes/
+        previo = User.objects.create_user(
+            username="docente_previo",
+            first_name="Andres",
+            last_name="Vega",
+            email="andres.vega@educasync.edu.co",
+            password="ClaveSegura2026!",
+        )
+        PerfilUsuario.objects.create(usuario=previo, rol=RolUsuario.DOCENTE)
+
+        res_list = self.client.get("/api/docentes/")
+        self.assertEqual(res_list.status_code, status.HTTP_200_OK)
+        self.assertTrue(Docente.objects.filter(usuario=previo, nombres="Andres").exists())

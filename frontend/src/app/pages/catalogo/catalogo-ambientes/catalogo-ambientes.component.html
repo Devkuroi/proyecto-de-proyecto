@@ -1,25 +1,18 @@
 @if (canManage()) {
   <section class="panel">
-    <h2>Ubicación geográfica y ambientes de formación</h2>
+    <h2>Ambientes de formación</h2>
 
-    <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearDepartamento()">
+    <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="crearAmbiente()">
       <div class="field">
-        <label for="dep-cod">Código departamento</label>
-        <input id="dep-cod" name="depCod" required [(ngModel)]="formDepto.codigo" />
-      </div>
-      <div class="field">
-        <label for="dep-nom">Nombre departamento</label>
-        <input id="dep-nom" name="depNom" required [(ngModel)]="formDepto.nombre" />
-      </div>
-      <div class="actions-row" style="margin-top: 0; align-self: end;">
-        <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar departamento</button>
-      </div>
-    </form>
-
-    <form class="field-grid" style="margin-top: 1.1rem;" (ngSubmit)="crearMunicipio()">
-      <div class="field">
-        <label for="mun-dep">Departamento</label>
-        <select id="mun-dep" name="munDep" required [(ngModel)]="formMun.departamento">
+        <label for="a-dep">Departamento</label>
+        <select
+          id="a-dep"
+          name="aDep"
+          required
+          [ngModel]="departamentoSeleccionado()"
+          (ngModelChange)="onDepartamentoChange($event)"
+          [disabled]="departamentos().length === 0"
+        >
           <option value="">Seleccionar departamento</option>
           @for (d of departamentos(); track d.id) {
             <option [value]="d.id">{{ d.nombre }}</option>
@@ -27,25 +20,19 @@
         </select>
       </div>
       <div class="field">
-        <label for="mun-cod">Código municipio</label>
-        <input id="mun-cod" name="munCod" required [(ngModel)]="formMun.codigo" />
-      </div>
-      <div class="field">
-        <label for="mun-nom">Nombre municipio</label>
-        <input id="mun-nom" name="munNom" required [(ngModel)]="formMun.nombre" />
-      </div>
-      <div class="actions-row" style="margin-top: 0; align-self: end;">
-        <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar municipio</button>
-      </div>
-    </form>
-
-    <form class="field-grid" style="margin-top: 1.1rem;" (ngSubmit)="crearAmbiente()">
-      <div class="field">
         <label for="a-mun">Municipio</label>
-        <select id="a-mun" name="aMun" required [(ngModel)]="formAmbiente.municipio">
-          <option value="">Seleccionar municipio</option>
-          @for (m of municipios(); track m.id) {
-            <option [value]="m.id">{{ m.nombre }} ({{ m.departamento_nombre }})</option>
+        <select
+          id="a-mun"
+          name="aMun"
+          required
+          [(ngModel)]="formAmbiente.municipio"
+          [disabled]="!departamentoSeleccionado()"
+        >
+          <option value="">
+            {{ departamentoSeleccionado() ? 'Seleccionar municipio' : 'Selecciona un departamento primero' }}
+          </option>
+          @for (m of municipiosFiltrados(); track m.id) {
+            <option [value]="m.id">{{ m.nombre }}</option>
           }
         </select>
       </div>
@@ -72,7 +59,13 @@
         <input id="a-cap" name="aCap" type="number" min="1" required [(ngModel)]="formAmbiente.capacidad_aprendices" />
       </div>
       <div class="actions-row" style="margin-top: 0; align-self: end;">
-        <button type="submit" class="btn btn-primary" [disabled]="guardando()">Guardar ambiente</button>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="guardando() || !formAmbiente.municipio"
+        >
+          Guardar ambiente
+        </button>
       </div>
     </form>
   </section>
@@ -90,7 +83,9 @@
             <tr>
               <td class="tabular"><strong>{{ a.codigo }}</strong></td>
               <td>{{ a.nombre }}</td>
-              <td>{{ a.municipio_nombre || a.municipio }}</td>
+              <td>
+                {{ a.municipio_nombre || a.municipio }}@if (a.departamento_nombre) { ({{ a.departamento_nombre }}) }
+              </td>
               <td>{{ a.tipo }}</td>
               <td class="tabular">{{ a.capacidad_aprendices }}</td>
               <td>

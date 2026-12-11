@@ -48,8 +48,11 @@ class DisponibilidadAmbienteViewSet(viewsets.ModelViewSet):
         return filtrar_id(super().get_queryset(), self.request, "ambiente", "ambiente_id")
 
 
-class RestriccionDocenteViewSet(_PropiedadDocenteViewSet):
+class RestriccionDocenteViewSet(viewsets.ModelViewSet):
     queryset = RestriccionDocente.objects.select_related("docente")
     serializer_class = RestriccionDocenteSerializer
-    mensaje_crear = "Un docente solo puede registrar sus propias restricciones."
-    mensaje_actualizar = "Un docente solo puede modificar sus propias restricciones."
+    permission_classes = [LecturaAutenticadaEscrituraPorRol]
+    roles_escritura = ROLES_PROGRAMACION
+
+    def get_queryset(self):
+        return filtrar_id(super().get_queryset(), self.request, "docente", "docente_id")

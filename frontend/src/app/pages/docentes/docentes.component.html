@@ -1,8 +1,8 @@
 <header class="module-header">
-  <h1>Docentes, habilitaciones y disponibilidad</h1>
+  <h1>Habilitaciones, disponibilidad y restricciones</h1>
 </header>
 
-<div class="tabs" role="tablist" aria-label="Gestión de docentes">
+<div class="tabs" role="tablist" aria-label="Habilitaciones y disponibilidad">
   @for (item of tabsMeta; track item.id) {
     <button
       type="button"
@@ -37,14 +37,7 @@
   </div>
 } @else {
   <div role="tabpanel" [id]="'dpanel-' + tab()" [attr.aria-labelledby]="'dtab-' + tab()">
-    @if (tab() === 'lista') {
-      <app-docentes-lista
-        [docentes]="docentes()"
-        [canManage]="auth.canManageDocentes()"
-        (recursoCambiado)="recargarRecurso($event)"
-        (notificar)="mostrarFeedback($event)"
-      />
-    } @else if (tab() === 'habilitaciones') {
+    @if (tab() === 'habilitaciones') {
       <app-docentes-habilitaciones
         [docentes]="docentes()"
         [resultados]="resultados()"
@@ -71,7 +64,7 @@
         [docentes]="docentes()"
         [restricciones]="restricciones()"
         [mapaDocentes]="mapaDocentes()"
-        [canManage]="auth.canManageDisponibilidadDocente()"
+        [canManage]="auth.canManageSchedule()"
         (recursoCambiado)="recargarRecurso($event)"
         (notificar)="mostrarFeedback($event)"
       />

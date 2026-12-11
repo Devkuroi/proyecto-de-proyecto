@@ -9,52 +9,54 @@
   <div class="alert alert-ok" role="status">{{ feedbackOk() }}</div>
 }
 
-<div class="split-workspace">
-  <section class="panel" aria-label="Registrar novedad">
-    <h2>Registrar nueva novedad</h2>
-    <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="registrarNovedad()">
-      <div class="field">
-        <label for="n-ses">Sesión afectada</label>
-        <select id="n-ses" name="nSes" required [(ngModel)]="form.sesion">
-          <option value="">Seleccionar sesión</option>
-          @for (s of sesiones(); track s.id) {
-            <option [value]="s.id">
-              #{{ s.id }} - Ficha {{ s.ficha_numero || s.ficha }} ({{ s.fecha }} {{ s.hora_inicio.slice(0, 5) }})
-            </option>
-          }
-        </select>
-      </div>
+<div [class.split-workspace]="auth.canManageSchedule()">
+  @if (auth.canManageSchedule()) {
+    <section class="panel" aria-label="Registrar novedad">
+      <h2>Registrar nueva novedad</h2>
+      <form class="field-grid" style="margin-top: 0.9rem;" (ngSubmit)="registrarNovedad()">
+        <div class="field">
+          <label for="n-ses">Sesión afectada</label>
+          <select id="n-ses" name="nSes" required [(ngModel)]="form.sesion">
+            <option value="">Seleccionar sesión</option>
+            @for (s of sesiones(); track s.id) {
+              <option [value]="s.id">
+                #{{ s.id }} - Ficha {{ s.ficha_numero || s.ficha }} ({{ s.fecha }} {{ s.hora_inicio.slice(0, 5) }})
+              </option>
+            }
+          </select>
+        </div>
 
-      <div class="field">
-        <label for="n-tipo">Tipo de novedad</label>
-        <select id="n-tipo" name="nTipo" [(ngModel)]="form.tipo_novedad">
-          <option value="CANCELACION">Cancelación</option>
-          <option value="CAMBIO_DOCENTE">Cambio de docente</option>
-          <option value="CAMBIO_AMBIENTE">Cambio de ambiente</option>
-          <option value="CAMBIO_HORARIO">Cambio de horario</option>
-          <option value="OTRO">Otro</option>
-        </select>
-      </div>
+        <div class="field">
+          <label for="n-tipo">Tipo de novedad</label>
+          <select id="n-tipo" name="nTipo" [(ngModel)]="form.tipo_novedad">
+            <option value="CANCELACION">Cancelación</option>
+            <option value="CAMBIO_DOCENTE">Cambio de docente</option>
+            <option value="CAMBIO_AMBIENTE">Cambio de ambiente</option>
+            <option value="CAMBIO_HORARIO">Cambio de horario</option>
+            <option value="OTRO">Otro</option>
+          </select>
+        </div>
 
-      <div class="field" style="grid-column: 1 / -1;">
-        <label for="n-desc">Descripción detallada</label>
-        <textarea id="n-desc" name="nDesc" required [(ngModel)]="form.descripcion"></textarea>
-      </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label for="n-desc">Descripción detallada</label>
+          <textarea id="n-desc" name="nDesc" required [(ngModel)]="form.descripcion"></textarea>
+        </div>
 
-      @if (auth.canManageSchedule() && form.tipo_novedad === 'CANCELACION') {
-        <label class="check-row">
-          <input type="checkbox" name="aplicarCanc" [(ngModel)]="form.aplicar_cancelacion" />
-          Cancelar la sesión inmediatamente al guardar
-        </label>
-      }
+        @if (form.tipo_novedad === 'CANCELACION') {
+          <label class="check-row">
+            <input type="checkbox" name="aplicarCanc" [(ngModel)]="form.aplicar_cancelacion" />
+            Cancelar la sesión inmediatamente al guardar
+          </label>
+        }
 
-      <div class="actions-row" style="grid-column: 1 / -1; margin-top: 0;">
-        <button type="submit" class="btn btn-primary" [disabled]="guardando()">
-          {{ guardando() ? 'Registrando...' : 'Registrar novedad' }}
-        </button>
-      </div>
-    </form>
-  </section>
+        <div class="actions-row" style="grid-column: 1 / -1; margin-top: 0;">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+            {{ guardando() ? 'Registrando...' : 'Registrar novedad' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  }
 
   <section class="panel" aria-label="Historial de novedades">
     @if (loading()) {
